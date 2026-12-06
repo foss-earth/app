@@ -1,6 +1,7 @@
 /** Earth supplies the browser realm; Engine owns the existing Location lookup. */
 import {
   createAirportLookup,
+  DEFAULT_GAZETTEER_BASE_URL,
   createLocationLookupCache,
   createLocationLookupTransport,
   createLocationSearch,
@@ -58,6 +59,7 @@ export function createEarthLocationServices(settings: SettingsRegistry, ports: E
   const airports = createAirportLookup({
     cache,
     transport,
+    gazetteerBaseUrl: DEFAULT_GAZETTEER_BASE_URL,
     copyAirports: records => records.map(airport => ({ ...airport, runways: airport.runways.map(runway => ({
       ...runway, start: { ...runway.start }, end: { ...runway.end },
     })) })),
