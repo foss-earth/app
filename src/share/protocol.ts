@@ -47,6 +47,8 @@ export interface SideShare {
   active: string | null;
   /** Tabs a context such as a 360° image put away; a guest neither opens nor closes them. */
   hidden: string[];
+  /** True while the side's window is minimized. */
+  collapsed?: boolean;
 }
 
 export interface WorkspaceShare {
@@ -109,7 +111,8 @@ function isSceneShare(value: unknown): value is SceneShare {
 }
 
 function isSide(value: unknown): value is SideShare {
-  return isRecord(value) && strings(value.tabs) && (value.active === null || typeof value.active === "string") && strings(value.hidden);
+  return isRecord(value) && strings(value.tabs) && (value.active === null || typeof value.active === "string") && strings(value.hidden)
+    && (value.collapsed === undefined || typeof value.collapsed === "boolean");
 }
 
 export function isWorkspaceShare(value: unknown): value is WorkspaceShare {

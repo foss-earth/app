@@ -93,10 +93,10 @@ describe("share messages", () => {
   it("round-trips every message and refuses ones of the wrong shape", () => {
     const messages: ShareMessage[] = [
       { type: "join" }, { type: "leave" }, { type: "end" },
-      { type: "state", protocol: 1, app: "abc", settings: { "a.b": 1, "c": "x", "d": true, "e": { min: 1, max: 2 } }, scene: { source: { example: "tour" }, active: "img", view: { headingDeg: 1, pitchDeg: 2, verticalFovDeg: 60 } }, workspace: { primary: { tabs: ["map"], active: "map", hidden: [] }, secondary: { tabs: [], active: null, hidden: ["sky"] } }, camera, look: { t: 1, h: 2, p: 3, f: 60 } },
+      { type: "state", protocol: 1, app: "abc", settings: { "a.b": 1, "c": "x", "d": true, "e": { min: 1, max: 2 } }, scene: { source: { example: "tour" }, active: "img", view: { headingDeg: 1, pitchDeg: 2, verticalFovDeg: 60 } }, workspace: { primary: { tabs: ["map"], active: "map", hidden: [], collapsed: true }, secondary: { tabs: [], active: null, hidden: ["sky"], collapsed: false } }, camera, look: { t: 1, h: 2, p: 3, f: 60 } },
       { type: "settings", set: { x: 2 }, unset: ["y"] },
       { type: "camera", sample: camera }, { type: "look", sample: { t: 1, h: 2, p: 3, f: 60 } },
-      { type: "scene", scene: null }, { type: "workspace", workspace: { primary: { tabs: [], active: null, hidden: [] }, secondary: { tabs: [], active: null, hidden: [] } } },
+      { type: "scene", scene: null }, { type: "workspace", workspace: { primary: { tabs: [], active: null, hidden: [] }, secondary: { tabs: ["sky"], active: "sky", hidden: [], collapsed: true } } },
     ];
     for (const body of messages) expect(decodeEnvelope(encodeEnvelope({ from: "p", n: 1, body }))).toEqual({ from: "p", n: 1, body });
     const bad = (body: unknown): unknown => decodeEnvelope(new TextEncoder().encode(JSON.stringify({ from: "p", n: 1, body })));
@@ -104,6 +104,7 @@ describe("share messages", () => {
     expect(bad({ type: "camera", sample: { ...camera, c: [1, 2] } })).toBeNull();
     expect(bad({ type: "settings", set: { x: [1] }, unset: [] })).toBeNull();
     expect(bad({ type: "scene", scene: { source: {}, active: null, view: null } })).toBeNull();
+    expect(bad({ type: "workspace", workspace: { primary: { tabs: [], active: null, hidden: [], collapsed: "yes" }, secondary: { tabs: [], active: null, hidden: [] } } })).toBeNull();
     expect(bad({ type: "run", code: "alert(1)" })).toBeNull();
     expect(decodeEnvelope(new TextEncoder().encode("{"))).toBeNull();
   });

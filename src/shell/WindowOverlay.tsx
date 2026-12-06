@@ -91,6 +91,8 @@ export interface WindowOverlayHandle<TabId extends string = never> {
    * tab added to `additionalTabs` in the same update opens once it arrives.
    */
   openTabInSlot(tabId: BuiltInTabId | TabId, slotId: WindowSlotId): void;
+  /** Minimizes (`true`) or expands (`false`) a window slot. */
+  setSlotCollapsed(slotId: WindowSlotId, collapsed: boolean): void;
   /** What each side holds and shows, and the side the person last used. */
   readonly workspace: WorkspaceSnapshotSource<BuiltInTabId | TabId | "log">;
 }

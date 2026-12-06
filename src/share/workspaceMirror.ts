@@ -1,8 +1,8 @@
 /**
- * Open tabs in a live share (docs/docs/proposals/live-sharing.html). A guest opens, closes and selects
- * tabs until each side holds what the host's does. The window overlay commits each change on its next
- * render, so the guest makes one change at a time and looks again once it has landed. A tab this app
- * does not have, such as an image the host opened from its own disk, stays out.
+ * Open tabs in a live share (docs/docs/proposals/live-sharing.html). A guest opens, closes, selects,
+ * minimizes and expands tabs until each side holds what the host's does. The window overlay commits
+ * each change on its next render, so the guest makes one change at a time and looks again once it has
+ * landed. A tab this app does not have, such as an image the host opened from its own disk, stays out.
  */
 import type { SideShare, WorkspaceShare } from "./protocol";
 
@@ -12,6 +12,7 @@ const SIDES: readonly SideId[] = ["primary", "secondary"];
 export interface WorkspaceSideLike {
   readonly tabs: readonly string[];
   readonly activeTab: string | null;
+  readonly collapsed?: boolean;
   readonly contextHidden: readonly string[];
 }
 export interface WorkspaceLike {
@@ -27,6 +28,8 @@ export interface WorkspacePort {
   /** Opens the tab on that side, or selects it where it is. */
   open(tabId: string, side: SideId): void;
   close(tabId: string): void;
+  /** Minimizes (`true`) or expands (`false`) that side's window. */
+  setCollapsed?(side: SideId, collapsed: boolean): void;
 }
 
 /** The log is part of the screen's layout, not a tab the person chose. */
@@ -37,6 +40,7 @@ export function workspaceShareOf(snapshot: WorkspaceLike): WorkspaceShare {
     tabs: entry.tabs.filter(tab => !LAYOUT_TABS.has(tab)),
     active: entry.activeTab !== null && LAYOUT_TABS.has(entry.activeTab) ? null : entry.activeTab,
     hidden: [...entry.contextHidden],
+    collapsed: Boolean(entry.collapsed),
   });
   return { primary: side(snapshot.primary), secondary: side(snapshot.secondary) };
 }
@@ -69,6 +73,12 @@ export function nextWorkspaceStep(current: WorkspaceLike, desired: WorkspaceShar
       candidates.push({ key: `select ${active} ${side}`, run: port => port.open(active, side) });
     }
   }
+  for (const side of SIDES) {
+    const want = Boolean(desired[side].collapsed);
+    if (Boolean(current[side].collapsed) !== want && (current[side].tabs.length > 0 || !want)) {
+      candidates.push({ key: `collapse ${side} ${want}`, run: port => port.setCollapsed?.(side, want) });
+    }
+  }
   return candidates.find(step => !tried.has(step.key)) ?? null;
 }
 
@@ -97,7 +107,12 @@ function keeping(layout: WorkspaceShare, current: WorkspaceLike, tab: string): W
   if (!side) return layout;
   const without = (entry: SideShare): SideShare => ({ ...entry, tabs: entry.tabs.filter(other => other !== tab), active: entry.active === tab ? null : entry.active });
   const next = { primary: without(layout.primary), secondary: without(layout.secondary) };
-  next[side] = { ...next[side], tabs: [...next[side].tabs, tab], active: current[side].activeTab === tab ? tab : next[side].active };
+  next[side] = {
+    ...next[side],
+    tabs: [...next[side].tabs, tab],
+    active: current[side].activeTab === tab ? tab : next[side].active,
+    collapsed: current[side].activeTab === tab ? false : next[side].collapsed,
+  };
   return next;
 }
 
@@ -113,6 +128,7 @@ export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeou
   let tried = new Set<string>();
   let timer: unknown = null;
   let ownLayout: WorkspaceShare | null = null;
+  let settled = false;
   let restoring = false;
   let disposed = false;
   const schedule = (ms: number): void => {
@@ -130,13 +146,14 @@ export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeou
       keep?.save(ownLayout);
     }
     const next = nextWorkspaceStep(current, desired, tried);
-    if (!next) { if (restoring) dispose(); return; }
+    if (!next) { settled = true; if (restoring) dispose(); return; }
     tried.add(next.key);
     next.run(port);
     // The overlay's commit calls back sooner; this covers a change that commits nothing.
     schedule(80);
   }
-  const off = port.subscribe(() => { if (desired) schedule(0); });
+  // Once settled, a guest expanding a minimized Share tab to leave does not snap back closed.
+  const off = port.subscribe(() => { if (desired && !settled) schedule(0); });
   function dispose(): void {
     if (disposed) return;
     disposed = true;
@@ -149,6 +166,7 @@ export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeou
       if (desired && JSON.stringify(desired) === JSON.stringify(share)) return;
       desired = share;
       tried = new Set();
+      settled = false;
       schedule(0);
     },
     own: () => ownLayout,
@@ -162,6 +180,7 @@ export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeou
       const current = port.snapshot();
       desired = stay && current ? keeping(ownLayout, current, stay) : ownLayout;
       tried = new Set();
+      settled = false;
       schedule(0);
     },
     dispose,

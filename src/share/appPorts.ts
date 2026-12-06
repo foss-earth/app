@@ -19,6 +19,7 @@ import { createWorkspaceFollower, workspaceShareOf, type OwnLayoutStore, type Si
 export interface ShareOverlay {
   openTabInSlot(tabId: string, slotId: SideId): void;
   closeTab(tabId: string): void;
+  setSlotCollapsed?(slotId: SideId, collapsed: boolean): void;
   readonly workspace: { getSnapshot(): WorkspaceLike; subscribe(listener: () => void): () => void };
 }
 
@@ -126,6 +127,7 @@ function workspacePort(app: ShareApp): WorkspacePort & { dispose(): void } {
     },
     open: (tabId, side) => app.overlay()?.openTabInSlot(tabId, side),
     close: tabId => app.overlay()?.closeTab(tabId),
+    setCollapsed: (side, collapsed) => app.overlay()?.setSlotCollapsed?.(side, collapsed),
     dispose() {
       listeners.clear();
       off?.(); off = null;

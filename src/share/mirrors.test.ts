@@ -6,7 +6,7 @@ import { createSettingsRegistry, type SettingsStorage } from "../settings/regist
 import type { SceneShare, WorkspaceShare } from "./protocol";
 import { createSceneFollower, createSceneTracker, sceneInput, sceneShareOf, sceneSourceOf } from "./sceneMirror";
 import { createSettingsFollower, diffSettings, isMirroredSetting, mirroredSettings } from "./settingsMirror";
-import { createWorkspaceFollower, nextWorkspaceStep, workspaceShareOf, type WorkspaceLike, type WorkspacePort } from "./workspaceMirror";
+import { createWorkspaceFollower, nextWorkspaceStep, workspaceShareOf, type SideId, type WorkspaceLike, type WorkspacePort } from "./workspaceMirror";
 
 function registry() {
   const data = new Map<string, string>();
@@ -85,6 +85,12 @@ function fakeOverlay(initial: WorkspaceLike, available: ReadonlySet<string>) {
   const operations: string[] = [];
   const commit = (next: WorkspaceLike): void => { snapshot = next; for (const listener of [...listeners]) listener(); };
   const sideOf = (tab: string) => (["primary", "secondary"] as const).find(side => snapshot[side].tabs.includes(tab)) ?? null;
+  const setCollapsed = (side: SideId, collapsed: boolean): void => {
+    operations.push(`collapse ${side} ${collapsed}`);
+    const entry = snapshot[side];
+    if (Boolean(entry.collapsed) === collapsed) return;
+    commit({ ...snapshot, [side]: { ...entry, collapsed } });
+  };
   const port: WorkspacePort = {
     snapshot: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -93,7 +99,7 @@ function fakeOverlay(initial: WorkspaceLike, available: ReadonlySet<string>) {
       if (!available.has(tab)) return;
       const where = sideOf(tab) ?? side;
       const entry = snapshot[where];
-      commit({ ...snapshot, [where]: { ...entry, tabs: entry.tabs.includes(tab) ? entry.tabs : [...entry.tabs, tab], activeTab: tab } });
+      commit({ ...snapshot, [where]: { ...entry, tabs: entry.tabs.includes(tab) ? entry.tabs : [...entry.tabs, tab], activeTab: tab, collapsed: false } });
     },
     close(tab) {
       operations.push(`close ${tab}`);
@@ -103,8 +109,9 @@ function fakeOverlay(initial: WorkspaceLike, available: ReadonlySet<string>) {
       const tabs = entry.tabs.filter(other => other !== tab);
       commit({ ...snapshot, [where]: { ...entry, tabs, activeTab: entry.activeTab === tab ? tabs.at(-1) ?? null : entry.activeTab } });
     },
+    setCollapsed,
   };
-  return { port, operations, snapshot: () => snapshot };
+  return { port, operations, snapshot: () => snapshot, setCollapsed };
 }
 
 function immediateTimers() {
@@ -116,18 +123,18 @@ function immediateTimers() {
 }
 
 describe("tabs in a share", () => {
-  const side = (tabs: string[], activeTab: string | null, contextHidden: string[] = []) => ({ tabs, activeTab, contextHidden });
+  const side = (tabs: string[], activeTab: string | null, contextHidden: string[] = [], collapsed = false) => ({ tabs, activeTab, collapsed, contextHidden });
 
-  it("shares each side's tabs, leaving the log out", () => {
-    expect(workspaceShareOf({ primary: side(["map", "log"], "log"), secondary: side(["sky"], "sky", ["scenes"]) })).toEqual({
-      primary: { tabs: ["map"], active: null, hidden: [] },
-      secondary: { tabs: ["sky"], active: "sky", hidden: ["scenes"] },
+  it("shares each side's tabs and minimized state, leaving the log out", () => {
+    expect(workspaceShareOf({ primary: side(["map", "log"], "log", [], true), secondary: side(["sky"], "sky", ["scenes"], false) })).toEqual({
+      primary: { tabs: ["map"], active: null, hidden: [], collapsed: true },
+      secondary: { tabs: ["sky"], active: "sky", hidden: ["scenes"], collapsed: false },
     });
   });
 
-  it("closes, moves, opens and selects one tab at a time until the guest's sides hold the host's", () => {
-    const desired: WorkspaceShare = { primary: { tabs: ["map", "sky"], active: "sky", hidden: [] }, secondary: { tabs: ["time", "local-image"], active: "time", hidden: [] } };
-    const overlay = fakeOverlay({ primary: side(["map", "about", "log"], "about"), secondary: side(["sky"], "sky") }, new Set(["map", "sky", "time", "about"]));
+  it("closes, moves, opens, selects, and minimizes/expands one step at a time until the guest matches the host", () => {
+    const desired: WorkspaceShare = { primary: { tabs: ["map", "sky"], active: "sky", hidden: [], collapsed: true }, secondary: { tabs: ["time", "local-image"], active: "time", hidden: [], collapsed: false } };
+    const overlay = fakeOverlay({ primary: side(["map", "about", "log"], "about", [], false), secondary: side(["sky"], "sky", [], true) }, new Set(["map", "sky", "time", "about"]));
     expect(nextWorkspaceStep(overlay.snapshot(), desired, new Set())?.key).toBe("close about");
     const timers = immediateTimers();
     const follower = createWorkspaceFollower(overlay.port, timers.timers);
@@ -135,21 +142,54 @@ describe("tabs in a share", () => {
     timers.run();
     expect(overlay.snapshot().primary.tabs).toEqual(["map", "log", "sky"]);
     expect(overlay.snapshot().primary.activeTab).toBe("sky");
-    expect(overlay.snapshot().secondary).toEqual(side(["time"], "time"));
+    expect(overlay.snapshot().primary.collapsed).toBe(true);
+    expect(overlay.snapshot().secondary).toEqual(side(["time"], "time", [], false));
     // A tab this app does not have was tried once, not again and again.
     expect(overlay.operations.filter(operation => operation.startsWith("open local-image"))).toHaveLength(1);
-    expect(follower.own()).toEqual({ primary: { tabs: ["map", "about"], active: "about", hidden: [] }, secondary: { tabs: ["sky"], active: "sky", hidden: [] } });
+    expect(follower.own()).toEqual({ primary: { tabs: ["map", "about"], active: "about", hidden: [], collapsed: false }, secondary: { tabs: ["sky"], active: "sky", hidden: [], collapsed: true } });
+
+    // Host expands primary and minimizes secondary live.
+    follower.follow({ primary: { ...desired.primary, collapsed: false }, secondary: { ...desired.secondary, collapsed: true } });
+    timers.run();
+    expect(overlay.snapshot().primary.collapsed).toBe(false);
+    expect(overlay.snapshot().secondary.collapsed).toBe(true);
+
+    // Leaving puts back both tabs and each side's original minimized state.
     follower.restore();
     timers.run();
     expect(overlay.snapshot().primary.tabs.filter(tab => tab !== "log").sort()).toEqual(["about", "map"]);
+    expect(overlay.snapshot().primary.collapsed).toBe(false);
     expect(overlay.snapshot().secondary.tabs).toEqual(["sky"]);
+    expect(overlay.snapshot().secondary.collapsed).toBe(true);
+  });
+
+  it("lets a guest expand a minimized Share tab to leave without snapping back, then restores own collapsed states", () => {
+    const hostMinimized: WorkspaceShare = { primary: { tabs: ["sky"], active: "sky", hidden: [], collapsed: true }, secondary: { tabs: ["share"], active: "share", hidden: [], collapsed: true } };
+    const overlay = fakeOverlay({ primary: side(["about"], "about", [], true), secondary: side(["map"], "map", [], true) }, new Set(["sky", "about", "map", "share"]));
+    const timers = immediateTimers();
+    const follower = createWorkspaceFollower(overlay.port, timers.timers, { stay: "share" });
+    follower.follow(hostMinimized);
+    timers.run();
+    expect(overlay.snapshot().primary.collapsed).toBe(true);
+    expect(overlay.snapshot().secondary.collapsed).toBe(true);
+
+    // Guest expands the secondary window so they can see the Share tab and click Leave.
+    overlay.setCollapsed("secondary", false);
+    timers.run();
+    expect(overlay.snapshot().secondary.collapsed).toBe(false);
+
+    // Leaving restores primary's minimized state and keeps the active Share tab expanded on secondary.
+    follower.restore();
+    timers.run();
+    expect(overlay.snapshot().primary).toEqual(side(["about"], "about", [], true));
+    expect(overlay.snapshot().secondary).toEqual(side(["share", "map"], "share", [], false));
   });
 
   it("gives the guest's own tabs back after a reload while following, with the Share tab left in front", () => {
     let kept: WorkspaceShare | null = null;
     const keep = { load: () => kept, save: (layout: WorkspaceShare | null) => { kept = layout; } };
-    const desired: WorkspaceShare = { primary: { tabs: ["sky"], active: "sky", hidden: [] }, secondary: { tabs: ["share"], active: "share", hidden: [] } };
-    const own = { primary: side(["about"], "about"), secondary: side([], null) };
+    const desired: WorkspaceShare = { primary: { tabs: ["sky"], active: "sky", hidden: [], collapsed: false }, secondary: { tabs: ["share"], active: "share", hidden: [], collapsed: false } };
+    const own = { primary: side(["about"], "about", [], true), secondary: side([], null, [], false) };
     const timers = immediateTimers();
     const tabs = new Set(["sky", "about", "share"]);
     const before = fakeOverlay(own, tabs);
@@ -164,8 +204,8 @@ describe("tabs in a share", () => {
     expect(follower.own()).toEqual(workspaceShareOf(own));
     follower.restore();
     timers.run();
-    expect(after.snapshot().primary).toEqual(side(["about"], "about"));
-    expect(after.snapshot().secondary).toEqual(side(["share"], "share"));
+    expect(after.snapshot().primary).toEqual(side(["about"], "about", [], true));
+    expect(after.snapshot().secondary).toEqual(side(["share"], "share", [], false));
     expect(kept).toBeNull();
   });
 });
