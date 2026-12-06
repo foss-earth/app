@@ -298,8 +298,9 @@ async function shootWithBabylon(runtime: AgentRuntime, maxEdge: number): Promise
   const scale = Math.min(1, maxEdge / Math.max(canvas.width, canvas.height));
   const width = Math.max(1, Math.round(canvas.width * scale));
   const height = Math.max(1, Math.round(canvas.height * scale));
-  const { Tools } = await import("@babylonjs/core");
-  const dataUrl = await Tools.CreateScreenshotUsingRenderTargetAsync(
+  // Import screenshotTools directly so Vite tree-shaking keeps the implementation instead of Tools' throw stub.
+  const { CreateScreenshotUsingRenderTargetAsync } = await import("@babylonjs/core/Misc/screenshotTools.js");
+  const dataUrl = await CreateScreenshotUsingRenderTargetAsync(
     runtime.engine as AbstractEngine, camera, { width, height }, "image/jpeg", 1, false, undefined, false, false, false, 0.7,
   );
   return { mime: "image/jpeg", width, height, dataUrl };
@@ -371,7 +372,11 @@ export async function handleAgentCall(method: string, params: unknown, explicitA
   try {
     return await dispatch(app, method, objectOf(params));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "The tab could not answer.";
+    const message = error instanceof Error
+      ? (error.message || "The tab could not answer.")
+      : typeof error === "string" && error.trim()
+        ? error
+        : "The tab could not answer.";
     throw new Error(redactIssueReport(message, secretsOf(app.settings)).slice(0, 400));
   }
 }
