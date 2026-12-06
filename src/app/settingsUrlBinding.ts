@@ -1,6 +1,6 @@
 /** Earth site composition: one supplied registry follows the host's URL/history. */
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
-import { stringifyValue, type ParameterState } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
+import { stringifyValue, type ParameterState } from "@g-ai/3d-ui/settings";
 
 export interface EarthSettingsUrlHost {
   readUrl(): URL;

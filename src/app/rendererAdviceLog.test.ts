@@ -1,5 +1,5 @@
 import type { RendererAdvice } from "@foss-earth/renderer";
-import type { GameLogEntry } from "@foss-earth/ui";
+import type { GameLogEntry } from "@g-ai/3d-ui";
 import { describe, expect, it, vi } from "vitest";
 import { printRendererStart, reportRendererStart } from "./rendererAdviceLog";
 

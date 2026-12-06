@@ -14,7 +14,7 @@ export {
   type SettingsRegistryOptions,
   type SettingsStorage,
   type UrlAliasResult,
-} from "@foss-earth/ui/settings";
+} from "@g-ai/3d-ui/settings";
 export { FOSS_EARTH_PARAMETERS, VIEWPOINT_SURFACE_LIGHTING_CHOICE } from "./catalogue";
 export { TOOLBAR_ACTIVITY_OUTLINE_ID, TOOLBAR_EDIT_PRIORITIES_ID, toolbarPriorityParameterId } from "@foss-earth/toolbar";
 export { TOOLBAR_PRIORITIES, type ToolbarItemId } from "./catalogue/interface";
@@ -30,7 +30,7 @@ export {
   stringifyValue,
   unitSuffix,
   validateValue,
-} from "@foss-earth/ui/settings";
+} from "@g-ai/3d-ui/settings";
 export type {
   AutoSpec,
   BuiltInParameterUnit,
@@ -56,4 +56,4 @@ export type {
   SettingsExport,
   SettingsFilter,
   SettingsPreset,
-} from "@foss-earth/ui/settings";
+} from "@g-ai/3d-ui/settings";

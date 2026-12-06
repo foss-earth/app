@@ -1,6 +1,6 @@
 import { mountGlobeApp } from "./app/mountGlobeApp";
 import { startupFailure } from "./app/startupFailure";
-import { isBrowserRecoveryPage, markBrowserAppReady, reportBrowserAppFailure } from "@foss-earth/ui/browser";
+import { isBrowserRecoveryPage, markBrowserAppReady, reportBrowserAppFailure } from "@g-ai/3d-ui/browser";
 
 const rootElement = document.getElementById("root");
 

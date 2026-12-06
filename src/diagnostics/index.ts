@@ -3,13 +3,13 @@
  * A page that shows no globe imports it, so it does not load the engine: the diagnostics that
  * draw in the scene are `foss-earth/diagnosticDrawing`.
  */
-export { captureErrors, describeError, tapConsole, type CapturedError } from "@foss-earth/ui/diagnostics";
+export { captureErrors, describeError, tapConsole, type CapturedError } from "@g-ai/3d-ui/diagnostics";
 export { buildReport, reportPage, type ReportParts, type ReportSetting } from "../app/diagnosticsCompatibility";
-export { readBrowserReportDetails } from "@foss-earth/ui/browser";
+export { readBrowserReportDetails } from "@g-ai/3d-ui/browser";
 export {
   createIssueDraft, issueReportAttachment, issueReportFilename, redactIssueReport, validateIssueReporterConfig,
   type IssueReporterConfig, type IssueReportDraft, type IssueReportDraftInput,
-} from "@foss-earth/ui/diagnostics";
+} from "@g-ai/3d-ui/diagnostics";
 export { issueReporterFromBuild } from "../app/issueReporting";
 export { effectiveReportSettings, reportSecrets, settingsNotAtDefaults, startAppDiagnostics, type AppDiagnostics, type AppDiagnosticsOptions, type DiagnosedRuntime } from "../app/appDiagnostics";
 export { getAppIdentity, describeAppIdentity, describeAppIdentityBriefly, type AppIdentity } from "../app/appIdentity";
@@ -19,3 +19,4 @@ export {
   browserTrailEnvironment, createSessionTrail, describePreviousVisit, stepKind, tidyStep, TRAIL_KEY_PREFIX, TRAIL_PING_KEY, TRAIL_STEPS_DEFAULT,
   type PreviousVisit, type SessionTrail, type SessionTrailOptions, type TrailEnvironment, type TrailRecord, type TrailStep,
 } from "../app/diagnosticsCompatibility";
+export { mountComparisonFeedback } from "../app/testing/comparisonFeedback";

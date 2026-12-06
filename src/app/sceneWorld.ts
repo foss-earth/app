@@ -6,7 +6,7 @@ import type { BabylonRuntime } from "@foss-earth/engine/babylon";
 import { imagePoseMatrix, transpose3, mulMat3Mat3 } from "@foss-earth/images";
 import type { ResolvedSphere } from "@foss-earth/scenes";
 import type { SceneWorldPorts, ScenePlacement } from "@foss-earth/scenes/browser";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import type { PublishedImageViewer } from "@foss-earth/sphere-image";
 import { globeViewerMath, globeViewerPoses, createGlobeViewerNavigation } from "@foss-earth/sphere-image/globe";
 import { createGlobeViewerInput, createImageAnchorMarkers } from "@foss-earth/sphere-image/globe-browser";
@@ -59,7 +59,7 @@ interface EarthSceneFrames {
   minimumOverviewPreparationRadiusMeters(): number;
 }
 export function createEarthSceneWorld(
-  runtime: BabylonRuntime, settings: SettingsRegistry, frames: EarthSceneFrames,
+  runtime: BabylonRuntime, frames: EarthSceneFrames,
   canvas: HTMLCanvasElement, viewer: Pick<PublishedImageViewer, "status" | "isPlacementFrozen">,
 ): SceneWorldPorts & {
   dispose(): void; whenSettled(): Promise<void>;
@@ -72,7 +72,7 @@ export function createEarthSceneWorld(
   const overview = createGlobeOverviewBinding({ runtime,
     isOverview: () => viewer.status().phase === "overview",
     minimumPreparationRadiusMeters: () => frames.minimumOverviewPreparationRadiusMeters(),
-    configuredFovDegrees: () => { const value = settings.get("camera.fieldOfView"); return typeof value === "number" ? value : null; },
+    configuredFovDegrees: () => { const value = runtime.configuredVerticalFovRad?.(); return typeof value === "number" ? value * 180 / Math.PI : null; },
     createAbortController: () => new AbortController(), combineSignals: signals => AbortSignal.any([...signals]),
     abortReason: () => new DOMException("Cancelled by input or camera change.", "AbortError"),
   });

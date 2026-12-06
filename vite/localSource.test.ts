@@ -28,11 +28,11 @@ it("serves linked source live across hosts and resolves its dependencies from Ea
   write(path.join(host, "src/style.css"), '@import "foss-earth/style.css";');
   write(path.join(earth, "package.json"), {
     name: "foss-earth", type: "module", exports: { ".": "./src/index.ts", "./style.css": "./src/style.css" },
-    dependencies: { "@foss-earth/ui": "file:../ui", "jpeg-js": "1.0.0" },
+    dependencies: { "@g-ai/3d-ui": "file:../ui", "jpeg-js": "1.0.0" },
   });
-  write(path.join(earth, "src/index.ts"), 'export * from "@foss-earth/ui";');
+  write(path.join(earth, "src/index.ts"), 'export * from "@g-ai/3d-ui";');
   write(path.join(ui, "package.json"), {
-    name: "@foss-earth/ui", type: "module", exports: {
+    name: "@g-ai/3d-ui", type: "module", exports: {
       ".": { source: "./src/index.ts", import: "./dist/index.js" },
       "./details": { source: "./src/details.ts", import: "./dist/details.js" },
       "./styles.css": { source: "./src/styles/ui.css", default: "./dist/styles/ui.css" },
@@ -45,7 +45,7 @@ it("serves linked source live across hosts and resolves its dependencies from Ea
   write(path.join(ui, "src/details.ts"), 'export const details = "source";');
   write(path.join(ui, "dist/index.js"), 'export const mode = "stale-build";');
   write(path.join(ui, "dist/details.js"), 'export const details = "stale-build";');
-  write(path.join(earth, "src/style.css"), '@import "@foss-earth/ui/styles.css"; @import "@foss-earth/ui/log.css";');
+  write(path.join(earth, "src/style.css"), '@import "@g-ai/3d-ui/styles.css"; @import "@g-ai/3d-ui/log.css";');
   write(path.join(ui, "src/styles/ui.css"), '@import "./nested.css"; .ui { --fixture-ui-source: live; }');
   write(path.join(ui, "dist/styles/ui.css"), '.ui { --fixture-ui-stale-build: stale; }');
   write(path.join(ui, "styles/log.css"), '.log { --fixture-log-source: live; }');
@@ -61,7 +61,7 @@ it("serves linked source live across hosts and resolves its dependencies from Ea
     write(path.join(folder, "index.js"), body);
   }
   link(earth, path.join(host, "node_modules/foss-earth"));
-  link(ui, path.join(earth, "node_modules/@foss-earth/ui"));
+  link(ui, path.join(earth, "node_modules/@g-ai/3d-ui"));
 
   const server = await createServer({
     configFile: false,
@@ -81,15 +81,15 @@ it("serves linked source live across hosts and resolves its dependencies from Ea
   try {
     const resolve = (id: string, importer: string) => server.environments.client.pluginContainer.resolveId(id, importer);
     expect((await resolve("foss-earth", path.join(host, "src/main.ts")))?.id).toBe(normalizePath(path.join(earth, "src/index.ts")));
-    expect((await resolve("@foss-earth/ui", path.join(earth, "src/index.ts")))?.id).toBe(uiFile);
-    expect((await resolve("@foss-earth/ui/details?raw", path.join(host, "src/main.ts")))?.id)
+    expect((await resolve("@g-ai/3d-ui", path.join(earth, "src/index.ts")))?.id).toBe(uiFile);
+    expect((await resolve("@g-ai/3d-ui/details?raw", path.join(host, "src/main.ts")))?.id)
       .toBe(normalizePath(path.join(ui, "src/details.ts")) + "?raw");
     expect((await resolve("jpeg-js", uiFile))?.id).toBe(normalizePath(path.join(earth, "node_modules/jpeg-js/index.js")));
     expect((await resolve("react", uiFile))?.id).toBe(normalizePath(path.join(host, "node_modules/react/index.js")));
     // A dependency the optimizer has named but not written yet must not throw.
     const pending = await resolve("pending-dep", uiFile);
     expect(pending?.id).toBe(normalizePath(path.join(host, "node_modules/.vite/deps/pending-dep.js")));
-    expect(server.config.optimizeDeps.exclude).toEqual(expect.arrayContaining(["foss-earth", "@foss-earth/ui"]));
+    expect(server.config.optimizeDeps.exclude).toEqual(expect.arrayContaining(["foss-earth", "@g-ai/3d-ui"]));
     expect(server.config.optimizeDeps.exclude).not.toContain("react");
     expect(server.config.server.fs.allow).toEqual(expect.arrayContaining([host, earth, ui]));
 
@@ -101,7 +101,7 @@ it("serves linked source live across hosts and resolves its dependencies from Ea
     expect(css).toContain("--fixture-log-source: live");
     expect(css).toContain("--fixture-nested-source: before");
     expect(css).not.toContain("--fixture-ui-stale-build");
-    expect((await resolve("@foss-earth/ui/styles.css?raw", path.join(host, "src/main.ts")))?.id)
+    expect((await resolve("@g-ai/3d-ui/styles.css?raw", path.join(host, "src/main.ts")))?.id)
       .toBe(normalizePath(path.join(ui, "src/styles/ui.css")) + "?raw");
     await expect.poll(() => server.watcher.getWatched()[path.dirname(nestedCssFile)]).toContain("nested.css");
     write(nestedCssFile, nestedCss("after"));
@@ -147,12 +147,12 @@ it("leaves the optimizer's version off linked source, which changes under one ve
   const ui = path.join(scratch, "ui");
   write(path.join(host, "package.json"), { name: "tour-fixture", type: "module" });
   write(path.join(earth, "package.json"), {
-    name: "foss-earth", type: "module", exports: { ".": "./src/index.ts" }, dependencies: { "@foss-earth/ui": "file:../ui" },
+    name: "foss-earth", type: "module", exports: { ".": "./src/index.ts" }, dependencies: { "@g-ai/3d-ui": "file:../ui" },
   });
-  write(path.join(earth, "src/index.ts"), 'export * from "@foss-earth/ui"; export * from "./more";');
+  write(path.join(earth, "src/index.ts"), 'export * from "@g-ai/3d-ui"; export * from "./more";');
   write(path.join(earth, "src/more.ts"), "export const more = 1;");
   write(path.join(ui, "package.json"), {
-    name: "@foss-earth/ui", type: "module", exports: {
+    name: "@g-ai/3d-ui", type: "module", exports: {
       ".": { source: "./src/index.ts", import: "./dist/index.js" },
       "./details": { source: "./src/details.ts", import: "./dist/details.js" },
     },
@@ -161,7 +161,7 @@ it("leaves the optimizer's version off linked source, which changes under one ve
   write(uiFile, 'export const mode = "source";');
   write(path.join(ui, "src/details.ts"), 'export const details = "source";');
   link(earth, path.join(host, "node_modules/foss-earth"));
-  link(ui, path.join(earth, "node_modules/@foss-earth/ui"));
+  link(ui, path.join(earth, "node_modules/@g-ai/3d-ui"));
 
   const server = await createServer({
     configFile: false,
@@ -177,8 +177,8 @@ it("leaves the optimizer's version off linked source, which changes under one ve
     expect(optimizer?.metadata.browserHash).toMatch(/^\w+$/);
     const earthFile = normalizePath(path.join(earth, "src/index.ts"));
     const resolve = (id: string) => server.environments.client.pluginContainer.resolveId(id, earthFile);
-    expect((await resolve("@foss-earth/ui"))?.id).toBe(uiFile);
-    expect((await resolve("@foss-earth/ui/details?raw"))?.id).toBe(normalizePath(path.join(ui, "src/details.ts")) + "?raw");
+    expect((await resolve("@g-ai/3d-ui"))?.id).toBe(uiFile);
+    expect((await resolve("@g-ai/3d-ui/details?raw"))?.id).toBe(normalizePath(path.join(ui, "src/details.ts")) + "?raw");
     const code = (await server.transformRequest(`/@fs${earthFile}`))?.code ?? "";
     expect(code).toContain(`/@fs${uiFile}"`);
     expect(code).toMatch(/\/more\.ts"/);

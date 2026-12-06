@@ -1,8 +1,8 @@
-import "@foss-earth/ui/theme.css";
-import "@foss-earth/ui/windowing.css";
+import "@g-ai/3d-ui/theme.css";
+import "@g-ai/3d-ui/windowing.css";
 import "../imageTabs/imageTabs.css";
 import "./viewer.css";
-import { markBrowserAppReady, reportBrowserAppFailure } from "@foss-earth/ui/browser";
+import { markBrowserAppReady, reportBrowserAppFailure } from "@g-ai/3d-ui/browser";
 import { createRoot } from "react-dom/client";
 import { createViewerHost } from "./host";
 import { ViewerApp } from "./ViewerApp";

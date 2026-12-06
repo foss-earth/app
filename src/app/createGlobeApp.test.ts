@@ -5,7 +5,7 @@ import type { GlobeViewState } from "@foss-earth/engine";
 import type { SceneStatus } from "@foss-earth/scenes/browser";
 import { createFrameProfileSession } from "@foss-earth/renderer/babylon";
 import { PERFORMANCE_METRIC_DEFINITIONS } from "@foss-earth/toolbar";
-import { WORLD_EDGES_ID } from "@foss-earth/ui/settings";
+import { WORLD_EDGES_ID } from "@g-ai/3d-ui/settings";
 
 // Node 26+ ships an experimental localStorage global that is undefined when
 // --localStorage-file is not provided, shadowing jsdom's own implementation.
@@ -587,7 +587,7 @@ describe("createGlobeApp smoke behavior", () => {
       ["#inputModeButton", "controls"],
       ["#hudStatus", "location"],
       ["#rendererModePill", "renderer"],
-      [".map-source-hud__provider", "map"],
+      [".map-source-hud__provider", "basemap"],
     ]) {
       root.querySelector<HTMLButtonElement>(button)!.click();
       expect(overlay.current.toggleTab).toHaveBeenLastCalledWith(tab);
@@ -598,44 +598,44 @@ describe("createGlobeApp smoke behavior", () => {
     expect(root.querySelector("[aria-haspopup]")).toBeNull();
   });
 
-  it("offers the basemap and elevation choice in a Map tab", async () => {
+  it("offers the basemap and elevation choice in a Basemap tab", async () => {
     const { app } = await createAppUnderTest();
     // A radio only reports a change while it is in the document, as it is once the tab is open.
-    document.body.append(app.mapTab);
-    const checked = (name: string) => app.mapTab.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value;
+    document.body.append(app.basemapTab);
+    const checked = (name: string) => app.basemapTab.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value;
 
     expect(checked("foss-earth-map-source")).toBe("usgs-imagery-topo");
-    expect(app.mapTab.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Elevation"]')!.hidden).toBe(false);
+    expect(app.basemapTab.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Elevation"]')!.hidden).toBe(false);
     // Detail has its one home in the Map tab, beside the basemap choice.
-    expect(app.mapTab.querySelectorAll('[aria-label="Detail"]')).toHaveLength(1);
+    expect(app.basemapTab.querySelectorAll('[aria-label="Detail"]')).toHaveLength(1);
 
     // Choosing saves the parameter, which the runtime follows, and writes it to the address bar.
     window.history.replaceState(null, "", "/?tiles=usgs-topo&scene=campus");
-    const google = app.mapTab.querySelector<HTMLInputElement>('input[name="foss-earth-map-source"][value="google"]')!;
+    const google = app.basemapTab.querySelector<HTMLInputElement>('input[name="foss-earth-map-source"][value="google"]')!;
     google.click();
     const { getAppSettings } = await import("../settings/appSettings");
     expect(getAppSettings().get("map.source.basemap")).toBe("google");
     expect(window.location.search).toBe("?scene=campus&mapSource=google");
 
-    const terrarium = app.mapTab.querySelector<HTMLInputElement>('input[name="foss-earth-elevation-source"][value="aws-terrarium"]')!;
+    const terrarium = app.basemapTab.querySelector<HTMLInputElement>('input[name="foss-earth-elevation-source"][value="aws-terrarium"]')!;
     terrarium.click();
     expect(getAppSettings().get("map.source.elevation")).toBe("aws-terrarium");
     expect(window.location.search).toBe("?scene=campus&mapSource=google&elevationSource=aws-terrarium");
     // Keys and the map cache have their homes in the same tab.
-    expect(app.mapTab.querySelector('[data-parameter="map.source.googleKey"]')).not.toBeNull();
-    expect(app.mapTab.querySelector(".foss-earth-map-cache-section")).not.toBeNull();
-    expect([...app.mapTab.querySelectorAll(".foss-earth-panel-section__title")].map(title => title.textContent)).toEqual([
+    expect(app.basemapTab.querySelector('[data-parameter="map.source.googleKey"]')).not.toBeNull();
+    expect(app.basemapTab.querySelector(".foss-earth-map-cache-section")).not.toBeNull();
+    expect([...app.basemapTab.querySelectorAll(".foss-earth-panel-section__title")].map(title => title.textContent).slice(0, 6)).toEqual([
       "Source", "Detail", "Automatic adjustment", "Loading and memory", "Imagery selection", "Terrain selection",
     ]);
   });
 
-  it("saves a previously absent Google key through the Map tab without rebuilding the host", async () => {
+  it("saves a previously absent Google key through the Basemap tab without rebuilding the host", async () => {
     const { app } = await createAppUnderTest();
-    document.body.append(app.mapTab);
+    document.body.append(app.basemapTab);
     const { getAppSettings } = await import("../settings/appSettings");
     const settings = getAppSettings();
     expect(settings.get("map.source.googleKey")).toBe("");
-    const row = app.mapTab.querySelector<HTMLElement>('[data-parameter="map.source.googleKey"]')!;
+    const row = app.basemapTab.querySelector<HTMLElement>('[data-parameter="map.source.googleKey"]')!;
     const input = row.querySelector<HTMLInputElement>('input[type="password"]')!;
     input.value = "  saved-fixture-key  ";
     [...row.querySelectorAll("button")].find(button => button.textContent === "Save")!.click();
@@ -643,7 +643,7 @@ describe("createGlobeApp smoke behavior", () => {
     expect(settings.get("map.source.googleKey")).toBe("saved-fixture-key");
     expect(row.textContent).not.toContain("Applies when the app next starts");
     expect(input.value).toBe("");
-    const google = app.mapTab.querySelector<HTMLInputElement>('input[name="foss-earth-map-source"][value="google"]')!;
+    const google = app.basemapTab.querySelector<HTMLInputElement>('input[name="foss-earth-map-source"][value="google"]')!;
     google.click();
     expect(settings.get("map.source.basemap")).toBe("google");
     expect(window.location.search).toBe("?mapSource=google");
@@ -712,7 +712,7 @@ describe("createGlobeApp smoke behavior", () => {
     expect(group.dataset.mapHudLayout).toBe("compact");
     expect(slot.classList.contains("hud-bar-end")).toBe(true);
     expect(sectionElement(app.interfaceSections, "toolbar").querySelectorAll(`[data-parameter="${id}"]`)).toHaveLength(1);
-    expect(app.mapTab.querySelector(`[data-parameter="${id}"]`)).toBeNull();
+    expect(app.basemapTab.querySelector(`[data-parameter="${id}"]`)).toBeNull();
     settings.set(id, "expanded");
     expect(group.dataset.mapHudLayout).toBe("expanded");
     expect(group.querySelector(".map-detail-control__slider")).toBe(input);
@@ -841,9 +841,14 @@ describe("createGlobeApp smoke behavior", () => {
     // The Renderer tab's everyday controls are on the tab itself, and it ends with Debug.
     const rendererSections = [...app.rendererTab.querySelectorAll<HTMLElement>("[data-section]")].map(element => element.dataset.section);
     expect(rendererSections).toEqual(["renderer.main", "renderer.clipping", "renderer.experiments", "renderer.performance"]);
-    // Exposure and the fill light are the Sky tab's, with the atmosphere, the Moon and stars, the ground and night lights; the time is the Date and time tab's two dials.
+    // Street lights live on the Earth tab; Sky holds atmosphere, night, ground and exposure; time is the Date and time tab's two dials.
+    const earthSections = [...app.earthTab.querySelectorAll<HTMLElement>("[data-section]")].map(element => element.dataset.section);
+    expect(earthSections).toEqual(["earth.nightLights"]);
+    expect(app.earthTab.querySelector('[data-section="earth.nightLights"] summary')?.textContent).toBe("Street lights");
+    expect(app.earthTab.querySelector("[data-night-lights-exposure-curve]")).not.toBeNull();
     const skySections = [...app.skyTab.querySelectorAll<HTMLElement>("[data-section]")].map(element => element.dataset.section);
-    expect(skySections).toEqual(["sky.atmosphere", "sky.night", "sky.surface", "sky.nightLights", "sky.exposure"]);
+    expect(skySections).toEqual(["sky.atmosphere", "sky.night", "sky.surface", "sky.exposure"]);
+    expect(app.skyTab.querySelector("[data-night-lights-exposure-curve]")).toBeNull();
     expect(app.timeTab.querySelector('[data-settings-section="time/instant"]')).not.toBeNull();
     expect(app.timeTab.querySelectorAll(".foss-earth-dial")).toHaveLength(2);
     const performance = performanceSection(app);

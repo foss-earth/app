@@ -63,7 +63,7 @@ describe("site Node build compatibility forwards public owners", () => {
 
 it("forwards worker production to UI while preserving explicit Earth cache and stamp policy", () => {
   const source = readFileSync(new URL("./appFiles.ts", import.meta.url), "utf8");
-  expect(source).toContain('from "@foss-earth/ui/vite"');
+  expect(source).toContain('from "@g-ai/3d-ui/vite"');
   expect(source).toContain('retention: "current-only"');
   expect(source).not.toContain('readFileSync');
 });

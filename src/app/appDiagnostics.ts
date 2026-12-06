@@ -1,15 +1,15 @@
 /** Earth identity and feature observations supplied to the public UI diagnostics owner. */
-import { effectiveReportSettings, createDiagnostics, redactIssueReport, reportPage, reportSecrets, type PreviousVisit, type SessionTrail, type TrailEnvironment } from "@foss-earth/ui/diagnostics";
-import { startBrowserStartupCheckpoint, browserTrailEnvironment, readBrowserReportDetails, type GameLog } from "@foss-earth/ui/browser";
+import { effectiveReportSettings, createDiagnostics, redactIssueReport, reportPage, reportSecrets, type PreviousVisit, type SessionTrail, type TrailEnvironment } from "@g-ai/3d-ui/diagnostics";
+import { startBrowserStartupCheckpoint, browserTrailEnvironment, readBrowserReportDetails, type GameLog } from "@g-ai/3d-ui/browser";
 import type { RendererSelection } from "@foss-earth/renderer";
 import { observeRendererHealth, type RendererHealthSource } from "@foss-earth/renderer/browser";
 import type { SceneControllerState } from "@foss-earth/scenes/browser";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { readBuiltFrom, type BuiltFromPart } from "./builtFrom";
 import { describeAppIdentity, describeAppIdentityBriefly, type AppIdentity } from "./appIdentity";
-export { TRAIL_KEPT, TRAIL_STEPS, effectiveReportSettings, settingsNotAtDefaults } from "@foss-earth/ui/diagnostics";
+export { TRAIL_KEPT, TRAIL_STEPS, effectiveReportSettings, settingsNotAtDefaults } from "@g-ai/3d-ui/diagnostics";
 
-export { reportSecrets } from "@foss-earth/ui/diagnostics";
+export { reportSecrets } from "@g-ai/3d-ui/diagnostics";
 
 function buildParts(): string[] {
   let built = typeof document === "undefined" ? null : readBuiltFrom(document);

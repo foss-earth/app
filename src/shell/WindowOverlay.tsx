@@ -1,25 +1,25 @@
 /** Earth tab composition. Shared UI owns docking, persistence and context lifecycle. */
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { WindowOverlay as SharedWindowOverlay, AdoptedElement, SectionsPanel, type PanelSection } from "@foss-earth/ui/react";
-import { browserOverlayGeometry, browserOverlayLayout, createTabPresetSave } from "@foss-earth/ui/browser";
-import type { WindowTabDefinition, WindowOverlayLogSize, WindowSlotId, WorkspaceSnapshotSource } from "@foss-earth/ui/windowing";
-import type { SettingsRegistry, SettingsStorage } from "@foss-earth/ui/settings";
+import { WindowOverlay as SharedWindowOverlay, AdoptedElement, SectionsPanel, type PanelSection } from "@g-ai/3d-ui/react";
+import { browserOverlayGeometry, browserOverlayLayout, createTabPresetSave } from "@g-ai/3d-ui/browser";
+import type { WindowSearchEntry, WindowTabDefinition, WindowOverlayLogSize, WindowSlotId, WorkspaceSnapshotSource } from "@g-ai/3d-ui/windowing";
+import type { SettingsRegistry, SettingsStorage } from "@g-ai/3d-ui/settings";
 import { browserDeviceLocation, createLocationDraftStore, LOCATION_PLACE_DRAFT_KEY, type DeviceLocationFix, type LocationDraftStore, type GeodeticLocation, type LocationSearchProvider, type LocationHostDataCodec } from "@foss-earth/engine";
 import { LocationPanel, type LocationPanelContribution } from "@foss-earth/engine/react";
 import { bindEarthLocationServices, createEarthLocationServices } from "../app/locationServices";
 import { getAppSettings } from "../settings/appSettings";
 import { POSITION_ALTITUDE_ID, type AltitudeReference } from "../settings/catalogue";
-import { TAB_PICKER_ID, WINDOWS_PRESENTATION_ID, WORLD_EDGES_ID, WORLD_RESIZE_ID } from "@foss-earth/ui/settings";
+import { TAB_PICKER_ID, WINDOWS_PRESENTATION_ID, WORLD_EDGES_ID, WORLD_RESIZE_ID } from "@g-ai/3d-ui/settings";
 import { poseEditTitle, requestPoseEditStop, subscribePoseEditTitle } from "../app/poseEditor/poseEditTab";
 type WorldPresentationChoice = "auto" | "overlay" | "split";
 type WorldResize = "live" | "release";
-import { GAME_LOG_SIZE_EVENT, type GameLogSizeChange } from "@foss-earth/ui/browser";
+import { GAME_LOG_SIZE_EVENT, type GameLogSizeChange } from "@g-ai/3d-ui/browser";
 import type { ViewerTabs as SphereTabs, ViewerTabsSnapshot as SphereTabsSnapshot } from "@foss-earth/sphere-image/panels";
 
 type SectionTabId = "controls" | "interface" | "settings" | "wasm";
-type ElementTabId = "overview" | "map" | "area" | "renderer" | "sky" | "time" | "scenes" | "vr" | "about" | "bug-report" | "test-feedback" | "account" | "browser-data" | "panorama" | "panorama-settings";
+type ElementTabId = "map" | "basemap" | "area" | "renderer" | "camera" | "earth" | "sky" | "time" | "scenes" | "vr" | "about" | "bug-report" | "test-feedback" | "account" | "browser-data" | "panorama" | "panorama-settings";
 type BuiltInTabId = "location" | SectionTabId | ElementTabId;
-const HIDDEN_IN_SPHERE: ReadonlySet<string> = new Set(["map", "area", "sky", "time"]);
+const HIDDEN_IN_SPHERE: ReadonlySet<string> = new Set(["basemap", "area", "earth", "sky", "time"]);
 const SPHERE_ONLY: ReadonlySet<string> = new Set(["panorama", "panorama-settings"]);
 /** On the map, editing a photograph shows its tab and keeps 360 image settings hidden. */
 const SPHERE_SETTINGS_ONLY: ReadonlySet<string> = new Set(["panorama-settings"]);
@@ -100,6 +100,8 @@ export interface WindowOverlayProps<TabId extends string = never> {
   setViewState: (location: GeodeticLocation) => void;
   /** Hosts supply tab contents; the shared overlay owns both window slots. */
   additionalTabs?: readonly WindowTabDefinition<TabId>[];
+  /** Search labels and text from custom panels that are not in the settings registry. */
+  searchEntries?: readonly WindowSearchEntry<BuiltInTabId | TabId | "log">[];
   renderAdditionalTab?: (tabId: TabId) => ReactNode;
   /**
    * The one body for two selected tabs of the same `surface.joinGroup`, one in
@@ -123,13 +125,17 @@ export interface WindowOverlayProps<TabId extends string = never> {
   /** Place-lookup limits, drawn under the Location form. */
   locationSearchSection?: PanelSection;
   /** Adds the Map tab: a flat top-down view of the camera, from `createOverviewMap`. */
-  overviewTab?: HTMLElement;
-  /** Adds the Basemap tab showing this element, from `createMapSourcePanel`. */
   mapTab?: HTMLElement;
+  /** Adds the Basemap tab showing this element, from `createMapSourcePanel`. */
+  basemapTab?: HTMLElement;
   /** Adds the Select area tab showing this element, from `createEarthAreaPanel`. */
   areaTab?: HTMLElement;
   /** Adds the shared Renderer tab showing this element, from `createRendererPanel`. */
   rendererTab?: HTMLElement;
+  /** Adds the shared Camera tab showing this element, from `createCameraPanel`: exposure and lens controls. */
+  cameraTab?: HTMLElement;
+  /** Adds the shared Earth tab showing this element, from `createEarthPanel`: street lights. */
+  earthTab?: HTMLElement;
   /** Adds the shared Sky tab showing this element, from `createSkyPanel`: where the Sun is, the atmosphere, the ground under it and exposure. */
   skyTab?: HTMLElement;
   /** Adds the shared Date and time tab showing this element, from `createDateTimePanel`: the dials that set the time the Sun is placed for. */
@@ -181,8 +187,9 @@ export interface WindowOverlayProps<TabId extends string = never> {
 
 export function WindowOverlay<TabId extends string = never>({
   getViewState, setViewState, additionalTabs = [], renderAdditionalTab, renderJoinedTabs,
+  searchEntries = [],
   controlsSections, interfaceSections, interfaceLead, settingsSections, wasmSections, locationSearchSection,
-  overviewTab, mapTab, areaTab, rendererTab, skyTab, timeTab, scenesTab, headsetTab, aboutTab, bugReportTab, testFeedbackTab, accountTab, browserDataTab,
+  mapTab, basemapTab, areaTab, rendererTab, cameraTab, earthTab, skyTab, timeTab, scenesTab, headsetTab, aboutTab, bugReportTab, testFeedbackTab, accountTab, browserDataTab,
   onBugReportShow, sphereTabs, locationSearchProvider, onDeviceLocation,
   enableAirportPresets = false, locationContribution, locationHostDataCodec,
   locationDraft, observeLocation, settings: suppliedSettings, storage: suppliedStorage,
@@ -194,6 +201,17 @@ export function WindowOverlay<TabId extends string = never>({
   }
   const storage = useMemo(() => suppliedStorage === undefined ? browserStorage() : suppliedStorage, [suppliedStorage]);
   const settings = suppliedSettings ?? getAppSettings();
+  const getSearchMetadataSnapshot = useCallback(() => settings.list().map(spec => {
+    const visibility = spec.visibleWhen && settings.has(spec.visibleWhen.id)
+      ? JSON.stringify(settings.get(spec.visibleWhen.id)) : "";
+    return [spec.id, spec.label, spec.description, spec.home.tab, spec.home.section,
+      ...(spec.alsoIn ?? []).flatMap(home => [home.tab, home.section]), visibility].join("/");
+  }).join("\0"), [settings]);
+  useSyncExternalStore(
+    useCallback(listener => settings.subscribe(() => listener()), [settings]),
+    getSearchMetadataSnapshot,
+    getSearchMetadataSnapshot,
+  );
   const lookup = useMemo(() => locationSearchProvider ? null : createEarthLocationServices(suppliedSettings ?? getAppSettings(), {
     storage, fetch: (url, init) => window.fetch(url, init), nowMs: Date.now,
     createAbortController: () => new AbortController(),
@@ -261,9 +279,9 @@ export function WindowOverlay<TabId extends string = never>({
     ...(wasmSections ? { wasm: wasmSections } : {}),
   };
   const elementTabs: Partial<Record<ElementTabId, HTMLElement>> = {
-    ...(overviewTab ? { overview: overviewTab } : {}),
-    ...(mapTab ? { map: mapTab } : {}), ...(areaTab ? { area: areaTab } : {}), ...(rendererTab ? { renderer: rendererTab } : {}),
-    ...(skyTab ? { sky: skyTab } : {}), ...(timeTab ? { time: timeTab } : {}),
+    ...(mapTab ? { map: mapTab } : {}),
+    ...(basemapTab ? { basemap: basemapTab } : {}), ...(areaTab ? { area: areaTab } : {}), ...(rendererTab ? { renderer: rendererTab } : {}),
+    ...(cameraTab ? { camera: cameraTab } : {}), ...(earthTab ? { earth: earthTab } : {}), ...(skyTab ? { sky: skyTab } : {}), ...(timeTab ? { time: timeTab } : {}),
     ...(scenesTab ? { scenes: scenesTab } : {}), ...(headsetTab ? { vr: headsetTab } : {}), ...(aboutTab ? { about: aboutTab } : {}),
     ...(bugReportTab ? { "bug-report": bugReportTab } : {}),
     ...(testFeedbackTab ? { "test-feedback": testFeedbackTab } : {}),
@@ -271,9 +289,30 @@ export function WindowOverlay<TabId extends string = never>({
     ...(browserDataTab ? { "browser-data": browserDataTab } : {}),
     ...(sphereTabs ? { "panorama": sphereTabs.sphere, "panorama-settings": sphereTabs.settings } : {}),
   };
-  const sectionLabels: Record<SectionTabId, string> = { controls: "Controls", interface: "Interface", settings: "Settings", wasm: "Component execution" };
+  const sectionLabels: Record<SectionTabId, string> = {
+    controls: "Controls",
+    interface: "Interface",
+    settings: "Settings",
+    wasm: "Component execution",
+  };
   const elementLabels: Record<ElementTabId, string> = {
-    overview: "Map", map: "Basemap", area: "Select area", renderer: "Renderer", sky: "Sky", time: "Date and time", scenes: "Scenes", vr: "VR", about: "About", "bug-report": "Bug report", "test-feedback": "Test", account: "Account", "browser-data": "Browser data", "panorama": sphere.title ?? poseTitle ?? "360", "panorama-settings": "360 image settings",
+    map: "Map",
+    basemap: "Basemap",
+    area: "Select area",
+    renderer: "Renderer",
+    camera: "Camera",
+    earth: "Earth",
+    sky: "Sky",
+    time: "Date and time",
+    scenes: "Scenes",
+    vr: "VR",
+    about: "About",
+    "bug-report": "Bug report",
+    "test-feedback": "Test",
+    account: "Account",
+    "browser-data": "Browser data",
+    "panorama": sphere.title ?? poseTitle ?? "360",
+    "panorama-settings": "360 image settings",
   };
   const sectionIds = (Object.keys(sectionLabels) as SectionTabId[]).filter(id => sectionTabs[id]);
   const elementIds = (Object.keys(elementLabels) as ElementTabId[]).filter(id => elementTabs[id]);
@@ -286,6 +325,48 @@ export function WindowOverlay<TabId extends string = never>({
     // The 360 photograph's tab takes the world's place, as an image tab does.
     ...elementIds.map(id => ({ id, label: elementLabels[id], ...(id === "panorama" ? { icon: "sphere" as const } : {}) })),
   ];
+  const searchableSettings = settings.list().filter(spec => !spec.sensitive && (!spec.visibleWhen
+    || settings.has(spec.visibleWhen.id) && Object.is(settings.get(spec.visibleWhen.id), spec.visibleWhen.value)));
+  const registeredSearchEntries = searchableSettings.flatMap(spec =>
+    [spec.home, ...(spec.alsoIn ?? [])].flatMap(home => {
+      if (!tabDefinitions.some(tab => tab.id === home.tab && tab.available !== false)) return [];
+      return [{
+        id: `setting:${spec.id}:${home.tab}/${home.section}`,
+        tabId: home.tab as OverlayTabId,
+        title: spec.label,
+        section: settings.getSectionTitle(home.tab, home.section),
+        sectionId: `${home.tab}/${home.section}`,
+        text: spec.description,
+        keywords: [spec.id, ...(spec.choices ?? []).flatMap(choice => [choice.label, choice.description ?? ""]),
+          ...(spec.named ?? []).flatMap(choice => [choice.label, choice.description ?? ""])],
+        target: { type: "parameter" as const, id: spec.id },
+      }];
+    }));
+  const sectionSearchEntries = Object.entries(sectionTabs).flatMap(([tabId, sections]) =>
+    sections?.map(section => ({
+      id: `section:${tabId}/${section.id}`,
+      tabId: tabId as OverlayTabId,
+      title: section.title,
+      section: section.title,
+      sectionId: section.id,
+      target: { type: "section" as const, id: section.id },
+    })) ?? []);
+  const registrySectionSearchEntries = tabDefinitions.flatMap(tab =>
+    settings.sections(tab.id).flatMap(sectionId => {
+      const sectionHasSearchableSetting = searchableSettings.some(spec =>
+        [spec.home, ...(spec.alsoIn ?? [])].some(home => home.tab === tab.id && home.section === sectionId));
+      return sectionHasSearchableSetting ? [{
+        id: `section:${tab.id}/${sectionId}`,
+        tabId: tab.id,
+        title: settings.getSectionTitle(tab.id, sectionId),
+        section: settings.getSectionTitle(tab.id, sectionId),
+        sectionId: `${tab.id}.${sectionId}`,
+        target: { type: "section" as const, id: `${tab.id}.${sectionId}` },
+      }] : [];
+    }));
+  const existingSectionNames = new Set(sectionSearchEntries.map(entry => `${entry.tabId}/${entry.title.toLocaleLowerCase()}`));
+  const allSearchEntries = [...searchEntries, ...registeredSearchEntries, ...sectionSearchEntries,
+    ...registrySectionSearchEntries.filter(entry => !existingSectionNames.has(`${entry.tabId}/${entry.title.toLocaleLowerCase()}`))];
   const restorable = new Set(tabDefinitions.filter(tab => tab.id !== "log" && !SPHERE_ONLY.has(tab.id) && tab.available !== false).map(tab => tab.id));
   const geometry = useMemo(() => browserOverlayGeometry(window, () => {
     const bar = document.querySelector(".hud-bar")?.getBoundingClientRect();
@@ -304,6 +385,7 @@ export function WindowOverlay<TabId extends string = never>({
     tabPicker={tabPicker}
     onTabPickerChange={mode => { if (settings.has(TAB_PICKER_ID)) settings.set(TAB_PICKER_ID, mode); }}
     tabDefinitions={tabDefinitions}
+    searchEntries={allSearchEntries}
     storage={storage}
     geometry={geometry}
     logSize={logSize}
@@ -339,7 +421,7 @@ export function WindowOverlay<TabId extends string = never>({
       // A surface fills its body; it has no settings footer to save.
       // The Map tab keeps Save as preset in its own menu, so the map can fill the tab.
       // Select area keeps its corners itself; a settings preset would have nothing of them to save.
-      const save = tabId === "overview" || tabId === "area" || tabId === "settings" || tabId === "account" || tabId === "browser-data" || tabId === "vr" || definition?.surface ? null : <TabPresetSave settings={settings} tab={tabId} what={definition?.label ?? tabId} />;
+      const save = tabId === "map" || tabId === "area" || tabId === "settings" || tabId === "account" || tabId === "browser-data" || tabId === "vr" || definition?.surface ? null : <TabPresetSave settings={settings} tab={tabId} what={definition?.label ?? tabId} />;
       const sections = sectionTabs[tabId as SectionTabId];
       if (sections) return <SectionsPanel sections={sections} storage={storage} leading={tabId === "interface" ? interfaceLead : undefined} footer={save} />;
       const element = elementTabs[tabId as ElementTabId];

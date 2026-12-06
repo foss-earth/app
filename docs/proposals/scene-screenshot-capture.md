@@ -164,8 +164,9 @@ The key reaches the frame through its address, as in a capture, so it is in the 
    - the world drawn in the split presentation, or a canvas size different from the picture's
    - any visible interface
    - a night-light tile that failed to load, unless `readiness.allowNightLightFailures` is true
-   - a lens flare that settled without being ready (`error`, `unsupported` or `xr`, with the app's reason),
-     or a scenario that asks for one from a build that has none
+   - a lens flare error, or an explicit glare or flare request that the selected renderer, XR mode,
+     or app build cannot draw. A scenario using the default can capture without the effect when
+     the renderer reports `unsupported` or `xr`.
 
    Any of these keeps it waiting:
    - the app is starting
@@ -241,7 +242,7 @@ a path relative to itself. Objects merge and everything else replaces. A child k
 | `night-lights-orbit-new-york` | A starting point for a New York night card, to frame in the tuner: at the hero video's instant, from 400 km over the Atlantic 600 km south-east of New York, looking north-west at the lit coast, with the dark sea in the bottom half for the text. It has the night card's publish paths. |
 | `night-lights-orbit-europe`, `-us-east`, `-nile`, `-us-midwest` | Other places tried for the night card: the Alps and the Po Valley, the US East Coast at the hero video's instant, the Nile, the Midwest. Not published. |
 | `sky-sunset-orbit-north-atlantic` | From 5000 km over the North Atlantic at 22:16 UTC, the Sun just behind the edge. A thin white arc; lights small, in Iberia and France. Not published. |
-| `sky-sunset-orbit-wide` | The first 1920 × 432 strip, published as `sky-sunset-orbit-wide.*`: at 22:16 UTC, the Sun 2° above the edge from 400 km, the orange band at a fixed EV 12, no lights. |
+| `sky-sunset-orbit-wide` | The first 1920 × 432 strip, published as `sky-sunset-orbit-wide.*`: at 22:16 UTC, the Sun 2° above the edge from 400 km, the orange band at a fixed EV 12, no lights. The published strip used Off. To match it, add `--set settings.sky.exposure.lensFlare=off`. The scenario inherits the shared Flare default. |
 | `sky-sunset-orbit-sun-3deg` | The strip with the Sun 3° above the edge. |
 | `sky-sunset-orbit-umn-on-limb` | The strip with UMN on the edge (the Sun 8.4° up, a pale blue daytime edge), metered, the map's chip kept. |
 | `night-lights-check-europe` | A check that city lights render: France, Benelux and England from 400 km at 23:16 CET. Not for publishing. |
@@ -276,10 +277,9 @@ the key. Like everything in `build/`, it is ignored by git and must not be share
 
 ## Limitations
 
-- **Only the Sun flares.** Without `sky.exposure.lensFlare` the Sun is its bare 0.53° disc, 16 px
-  across at 40° over 1200 px. `glare` adds the lens's starburst and halo; `flare` adds its ghosts too, in
-  a line through the picture's centre. The ghosts brighten with the exposure. Nothing else glows: the
-  sunset band clips without bloom.
+- **Only the Sun flares.** The default `flare` mode adds the lens's starburst, halo, and ghost reflections.
+  Select `glare` for the starburst and halo or `off` for the bare 0.53° disc, 16 px across at 40° over
+  1200 px. The ghosts brighten with the exposure. The sunset band clips without bloom.
 - **Compensation and stars.** The sky decides whether to draw the star field at its own exposure, before
   compensation. So a large positive compensation could lack faint stars that the same EV, fixed, would
   show. This comes from reading the code; it has not shown in these scenes.

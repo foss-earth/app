@@ -125,9 +125,9 @@ export function assess(state, { scenario, plan, ui, compensationEv }) {
 /**
  * The camera lens flare (`sky.exposure.lensFlare`), drawn from the Sun's light
  * that reaches the lens. A picture with it on is taken only once it is settled
- * (no shader preparing, no occlusion reading outstanding), in the mode asked
- * for, and ready: a flare that failed, or that this device cannot draw, settles
- * with a reason, and that is a failure, not a picture without it.
+ * (no shader preparing, no occlusion reading outstanding) and ready. A renderer
+ * without flare support can capture with the default setting. An explicit
+ * request for glare or flare requires support.
  */
 function assessLensFlare(flare, scenario, problems, waiting) {
   const wanted = scenario.settings["sky.exposure.lensFlare"];
@@ -140,6 +140,7 @@ function assessLensFlare(flare, scenario, problems, waiting) {
     return;
   }
   if (flare.mode === "off") return;
+  if (wanted === undefined && flare.settled && (flare.status === "unsupported" || flare.status === "xr")) return;
   if (!flare.settled) waiting.push(`lens flare preparing (${flare.status})`);
   else if (flare.status !== "ready") problems.push(`lens flare ${flare.mode} is ${flare.status}${flare.reason ? `: ${flare.reason}` : ""}`);
 }

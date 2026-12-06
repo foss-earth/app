@@ -1,10 +1,10 @@
 @import "./base.css";
-@import "@foss-earth/ui/styles.css";
-@import "@foss-earth/ui/status.css";
-@import "@foss-earth/ui/log.css";
-@import "@foss-earth/ui/windowing.css";
-@import "@foss-earth/ui/mesh-inspector.css";
-@import "@foss-earth/ui/dial.css";
+@import "@g-ai/3d-ui/styles.css";
+@import "@g-ai/3d-ui/status.css";
+@import "@g-ai/3d-ui/log.css";
+@import "@g-ai/3d-ui/windowing.css";
+@import "@g-ai/3d-ui/mesh-inspector.css";
+@import "@g-ai/3d-ui/dial.css";
 @import "@foss-earth/toolbar/styles.css";
 @import "@foss-earth/renderer/frame-budget.css";
 @import "@foss-earth/engine/map.css";
@@ -20,4 +20,4 @@
 @import "@foss-earth/dev/panel.css";
 @import "./sphere.css";
 @import "./immersive.css";
-@import "@foss-earth/ui/theme.css";
+@import "@g-ai/3d-ui/theme.css";

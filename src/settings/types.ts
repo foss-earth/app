@@ -1,2 +1,2 @@
 /** Compatibility route: public UI parameter contracts. */
-export * from "@foss-earth/ui/settings";
+export * from "@g-ai/3d-ui/settings";

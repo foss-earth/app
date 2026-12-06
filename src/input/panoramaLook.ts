@@ -9,7 +9,7 @@ import { createLookModel, type LookSettings, type LookState } from "@foss-earth/
 import { attachLookInput } from "@foss-earth/sphere-image/input";
 import { createImageAnchorMarkers } from "@foss-earth/sphere-image/globe-browser";
 import { SHOW_IMAGE_ANCHORS_ID } from "@foss-earth/sphere-image/settings";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { controlTakesKey } from "@felipegalind0/gamepad-tools/browser";
 import { getAppSettings } from "../settings/appSettings";
 

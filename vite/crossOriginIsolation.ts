@@ -9,8 +9,8 @@
  * the map, terrain and Google tile requests already are.
  *
  * Static hosts such as GitHub Pages cannot send these headers. A build's
- * service worker adds them instead (appFiles(), ui/vite/appFilesWorker.js and
- * ui/src/browser/isolation.ts), as `deployedIsolation()` says: it enforces
+ * service worker adds them instead (appFiles(), 3d-ui/vite/appFilesWorker.js and
+ * 3d-ui/src/browser/isolation.ts), as `deployedIsolation()` says: it enforces
  * unless FOSS_EARTH_ISOLATION at build time asks for `report-only` or `off`.
  */
 import type { Connect, Plugin } from "vite";

@@ -4,8 +4,8 @@
  * build's appFiles plugin (vite/appFiles.ts) wrote, or unregisters it and
  * deletes what it kept.
  */
-import { createKeptFilesClient } from "@foss-earth/ui/browser";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import { createKeptFilesClient } from "@g-ai/3d-ui/browser";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 
 /** Set by the appFiles Vite plugin: the worker's file at the build's root, or "" where there is none to keep files. */
 declare const __FOSS_EARTH_APP_FILES__: string | undefined;
@@ -13,7 +13,7 @@ declare const __FOSS_EARTH_APP_FILES__: string | undefined;
 declare const __FOSS_EARTH_ISOLATION__: "off" | "report-only" | "enforce" | undefined;
 
 export const KEEP_APP_FILES = "app.keepFiles";
-/** Settings → App files → Cross-origin isolation (ui/src/browser/isolation.ts). */
+/** Settings → App files → Cross-origin isolation (3d-ui/src/browser/isolation.ts). */
 export const APP_ISOLATION = "app.isolation";
 /** Whether this build's worker may isolate its pages. */
 export const BUILD_ISOLATION = typeof __FOSS_EARTH_ISOLATION__ === "string" ? __FOSS_EARTH_ISOLATION__ : "off";
@@ -93,7 +93,7 @@ export function browserAppFilesEnvironment(): AppFilesEnvironment {
 export function keepAppFiles(settings: SettingsRegistry, environment: AppFilesEnvironment = browserAppFilesEnvironment(), isolation: "off" | "report-only" | "enforce" = BUILD_ISOLATION): AppFilesKeeper {
   // Where the build's worker may isolate, its address carries both choices, as the page's first script asks for them.
   // Isolation as this page loaded: a worker that stopped isolating now would leave an isolated page unable to start
-  // its workers. The next page's script registers what the setting asks then (ui/src/browser/isolation.ts).
+  // its workers. The next page's script registers what the setting asks then (3d-ui/src/browser/isolation.ts).
   const isolating = settings.get(APP_ISOLATION) !== false;
   const isolate = isolation === "off" ? undefined : () => isolating;
   const client = createKeptFilesClient({ environment, cacheNamespace: "foss-earth-app-files",

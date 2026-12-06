@@ -2,7 +2,7 @@
 /** Real installed owners compose over a CPU device boundary. GPU behavior has
  * its separate real-browser receipt; no owner admission is mocked successful. */
 import { MeshBuilder, NullEngine, Scene, Texture } from "@babylonjs/core";
-import { createSettingsRegistry } from "@foss-earth/ui/settings";
+import { createSettingsRegistry } from "@g-ai/3d-ui/settings";
 import { frameProfilingParameters } from "@foss-earth/renderer/settings";
 import { RASTER_BASE_MAP_SOURCES } from "@foss-earth/engine";
 import type { GlobeRuntimeOptions, BoundedMapTexturePorts } from "@foss-earth/engine/babylon";

@@ -7,7 +7,7 @@ import { createImageSessionBroker, MIB } from "@foss-earth/images";
 import { createRectangleSurfaceRenderer } from "@foss-earth/sphere-image/babylon";
 import { defaultReadinessPolicy } from "@foss-earth/renderer";
 import { bootstrapGlobeRenderer, createBrowserRendererHost, createNativeImageResources } from "@foss-earth/renderer/babylon";
-import { observeSurfaceGeometry } from "@foss-earth/ui/browser";
+import { observeSurfaceGeometry } from "@g-ai/3d-ui/browser";
 import { createImageSurfaceHost, type ImageSurfaceHost } from "../imageTabs/imageSurfaceHost";
 import { createRectangleImageSourceLoader } from "../imageTabs/imageSources";
 import { textureReadiness } from "../app/textureReadiness";

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSettingsRegistry } from "@foss-earth/ui/settings";
+import { createSettingsRegistry } from "@g-ai/3d-ui/settings";
 import { wasmCorePlan, MAP_SOURCE_PARAMETERS, WASM_PARAMETERS, type WasmCoreId } from "@foss-earth/engine/settings";
 import { componentExecutionReloadUrl, createWasmSections, createWasmStatusView, wasmDetailText } from "./wasmPanel";
-import type { ParameterSpec } from "@foss-earth/ui/settings";
+import type { ParameterSpec } from "@g-ai/3d-ui/settings";
 import type { WasmCoreReport } from "./wasmReport";
 import { describeWasmCores } from "./wasmReport";
 import { TERRAIN_SHARED_HEIGHTS_PARAMETER } from "./terrainWasmWorkerConfig";

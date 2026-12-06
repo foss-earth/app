@@ -1,5 +1,5 @@
 /** The VR tab: enter and leave a headset session, and the controls of the headset that is presenting. */
-import { createHelpTooltip } from "@foss-earth/ui/browser";
+import { createHelpTooltip } from "@g-ai/3d-ui/browser";
 import type { HeadsetSession } from "./headsetSession";
 
 export interface HeadsetPanel {

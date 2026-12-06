@@ -5,12 +5,12 @@
  * it is, with its own scenes, makes the same call with its options.
  */
 import "../styles/globe.css";
-import "@foss-earth/ui/windowing.css";
+import "@g-ai/3d-ui/windowing.css";
 import "@foss-earth/dev/panel.css";
 import type { Root } from "react-dom/client";
 import type { WindowOverlayHandle } from "../shell/WindowOverlay";
 import type { AppTabId } from "./GlobeOverlay";
-import { trackViewportInsets, markBrowserAppReady, whenIsolationSettled } from "@foss-earth/ui/browser";
+import { trackViewportInsets, markBrowserAppReady, whenIsolationSettled } from "@g-ai/3d-ui/browser";
 import { getAppSettings } from "../settings/appSettings";
 import { createGlobeApp, getAppIdentity, type GlobeAppHandle, type GlobeAppOptions } from "./createGlobeApp";
 import { showReportOnly, wantsReportOnly } from "./reportOnly";

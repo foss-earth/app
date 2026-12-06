@@ -2,7 +2,7 @@
 import { dot, enuFrame, length, sub, type Vec3 } from "@foss-earth/engine";
 import { worldViewportClientRect } from "@foss-earth/engine/browser";
 import type { SceneController, SceneStatus } from "@foss-earth/scenes/browser";
-import { createHelpTooltip, createIconButton, setIconButtonLabel } from "@foss-earth/ui/browser";
+import { createHelpTooltip, createIconButton, setIconButtonLabel } from "@g-ai/3d-ui/browser";
 import "./pose-editor.css";
 import {
   POSE_HANDLES, axisShift, axisSpin, axisTravel, clampLatitude, clampPitch, gizmoArmMeters, gizmoPolylines, insideGizmoAnchor,

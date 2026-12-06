@@ -21,7 +21,7 @@
  */
 import { CreatePlane, DynamicTexture, Matrix, Quaternion, Vector3, type Mesh, type Scene, type StandardMaterial, type TransformNode } from "@babylonjs/core";
 import { cross, dot, sub, type Vec3 } from "@foss-earth/engine";
-import { createDomMirror, createDomPointer, type DomPointer } from "@foss-earth/ui/browser";
+import { createDomMirror, createDomPointer, type DomPointer } from "@g-ai/3d-ui/browser";
 import { HEADSET_ACTIVE, overlayMaterial, overlayMesh } from "./headsetPointers";
 import {
   apartDeg, createLazyYaw, DOCK, dockedPose, heldPose, HUD, hudRow, instrumentRow, lookDirection, pagePoint, panelPoint, popupPose, rayPanel, rectGap, rowParts, topDeg, yawOf,
@@ -43,7 +43,7 @@ export interface HeadsetUiSelectors {
   instruments: string;
 }
 
-/** FOSS Earth's windows and toolbar (@foss-earth/ui). */
+/** FOSS Earth's windows and toolbar (@g-ai/3d-ui). */
 export const HEADSET_UI_SELECTORS: HeadsetUiSelectors = {
   toolbar: ".hud-bar",
   windows: ".foss-earth-dock-panel[data-side]",

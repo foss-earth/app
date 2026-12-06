@@ -1,4 +1,4 @@
-import { AdoptedElement } from "@foss-earth/ui/react";
+import { AdoptedElement } from "@g-ai/3d-ui/react";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { WindowOverlay, type WindowOverlayHandle } from "../shell/WindowOverlay";
 import { imageTabDefinitions, isImageInstanceTab, OPEN_IMAGE_TAB, type ImageTabId } from "../imageTabs/imageDocuments";
@@ -53,10 +53,12 @@ export function GlobeOverlay({ app, overlayApi }: { app: GlobeAppHandle; overlay
     locationSearchSection={app.locationSearchSection}
     settingsSections={app.settingsSections}
     wasmSections={app.wasmSections}
-    overviewTab={app.overviewTab}
     mapTab={app.mapTab}
+    basemapTab={app.basemapTab}
     areaTab={app.areaTab}
     rendererTab={app.rendererTab}
+    cameraTab={app.cameraTab}
+    earthTab={app.earthTab}
     skyTab={app.skyTab}
     timeTab={app.timeTab}
     scenesTab={app.scenesTab}

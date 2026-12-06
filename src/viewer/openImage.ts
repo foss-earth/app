@@ -1,4 +1,4 @@
-import type { WindowSlotId } from "@foss-earth/ui/windowing";
+import type { WindowSlotId } from "@g-ai/3d-ui/windowing";
 import type { ImageSurfaceHost } from "../imageTabs/imageSurfaceHost";
 
 /** Opens an address on one side and returns the new tab, or null when it could not be read. */

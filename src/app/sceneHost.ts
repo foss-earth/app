@@ -33,7 +33,7 @@ import { NAVIGATION_PRESENTATION_LAYER } from "@foss-earth/engine/babylon";
 import { createWheelGestureClassifier, ecef, enuDirection, enuFrame, type Vec3 } from "@foss-earth/engine";
 import { isSafariGestureSupported, worldViewportClientRect } from "@foss-earth/engine/browser";
 import type { ReadinessPolicy } from "@foss-earth/renderer";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import type { createEarthBrowserRuntime } from "./browserRuntime";
 import type { createEarthUiHost } from "./uiHost";
 import {
@@ -102,6 +102,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
   const range = (suffix: string) => settings.get<{ min: number; max: number }>(`scene.panorama.${suffix}`);
   const count = (suffix: string, minimum = 1) => Math.max(minimum, Math.round(n(suffix)));
   const dragMode = (): "grab" | "scroll" => settings.get("scene.panorama.dragMode") === "grab" ? "grab" : "scroll";
+  const projection = (): "rectilinear" | "panini" => settings.get("scene.panorama.projection") === "panini" ? "panini" : "rectilinear";
   // One query, made on first use: its `matches` always reports the current
   // system setting, and the viewer reads it in every frame.
   let systemReducedMotion: MediaQueryList | undefined;
@@ -257,7 +258,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
       isHeadTracked: () => browser.immersive.presenting,
       presentationLayerMask: NAVIGATION_PRESENTATION_LAYER, appearance: appearance(),
       getPresentationView: runtime.getPresentationView, requestRender: runtime.requestRender,
-      profiler: browser.composition.profile.profiler, experiments: experiments(), onError: error => report(null, "image", error) });
+      profiler: browser.composition.profile.profiler, experiments: experiments(), projection: projection(), onError: error => report(null, "image", error) });
     cleanup.push(() => renderer.dispose());
     const { navigation, engineLeaseFor } = createEarthViewerNavigation(runtime);
     const input = createEarthViewerInput(runtime, canvas, engineLeaseFor, browser.clock.nowMs, settings);
@@ -307,7 +308,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
     cleanup.push(() => attemptEarthCleanup([() => viewer.dispose(), () => world?.dispose()], "Earth viewer/world cleanup failed."));
     const frames = { subscribe(listener: () => void) { const observer = runtime.scene.onAfterRenderObservable.add(listener);
       return () => { runtime.scene.onAfterRenderObservable.remove(observer); }; } };
-    world = createEarthSceneWorld(runtime, settings, { ...frames, wheels: input.wheels,
+    world = createEarthSceneWorld(runtime, { ...frames, wheels: input.wheels,
       minimumOverviewPreparationRadiusMeters: () => settings.get<number>("scene.overview.minimumPreparationRadius") }, canvas, viewer);
     // Viewer releases navigation before the geographic host restores its configured FOV.
     const sceneWorld = world;
@@ -562,7 +563,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
     const offSettings = settings.subscribe(changed => {
       if ([...changed].some(id => id.startsWith("scene.panorama."))) {
         cache.setKeptGpuBytes(n("keptGpuMiB") * MIB); saved.setLimits({ maxBytes: n("savedMiB") * MIB });
-        renderer.setAppearance(appearance()); runtime.requestRender();
+        renderer.setAppearance(appearance()); renderer.setProjection(projection()); runtime.requestRender();
       }
       if ([...changed].some(id => Object.values(VIEWER_EXPERIMENT_IDS).includes(id as never))) {
         renderer.setExperiments(experiments()); runtime.requestRender();

@@ -21,19 +21,19 @@ import {
   MERCATOR_MAX_LAT_DEG, NIGHT_RADIANCE_UNITS, groundLightAt,
   type SkyEvaluator,
 } from "@foss-earth/sky";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { composeEarthRuntime } from "./runtimeComposition";
 import { createImmersiveFrames } from "./immersive/frames";
 import { createEarthNativeResources, attemptEarthCleanup } from "./nativeResources";
 import { gpuMemoryOwner, meterMapFetch, METERED_REQUEST_OWNERS, requestOwner } from "./resourceOwners";
 import { markBoot, markBootOnFrame } from "./bootMarks";
-import { bootStep, finishBoot } from "@foss-earth/ui/browser";
+import { bootStep, finishBoot } from "@g-ai/3d-ui/browser";
 import { describeWasmCores, registerWasmCores } from "./wasmReport";
 import { registerComputeScheduling, type ComputeSchedulingService } from "./computeReport";
 
 type EarthSelections = Pick<GlobeRuntimeOptions,
   "googleApiKey" | "googleCredential" | "preferGoogleTiles" | "rasterBaseMap" | "getSurfaceHeightMeters" |
-  "terrainSource" | "rasterImagery" | "onStatusChange" | "terrainPerformanceCapture" | "observations">;
+  "terrainSource" | "oceanDataBaseUrl" | "rasterImagery" | "onStatusChange" | "terrainPerformanceCapture" | "observations">;
 export interface EarthBrowserRuntimeOptions extends EarthSelections {
   settings: SettingsRegistry;
   /** Compatibility selection; the host supplies the external world root. */
@@ -268,7 +268,7 @@ export async function createEarthBrowserRuntime(canvas: HTMLCanvasElement, optio
       world: {
         googleApiKey: options.googleApiKey, googleCredential: options.googleCredential, preferGoogleTiles: options.preferGoogleTiles,
         rasterBaseMap: options.rasterBaseMap, getSurfaceHeightMeters: options.getSurfaceHeightMeters,
-        terrainSource: options.terrainSource, rasterImagery: options.rasterImagery ?? "atlas",
+        terrainSource: options.terrainSource, oceanDataBaseUrl: options.oceanDataBaseUrl, rasterImagery: options.rasterImagery ?? "atlas",
         onStatusChange: options.onStatusChange, terrainPerformanceCapture: options.terrainPerformanceCapture,
         observations: options.observations, framePreparation: options.framePreparation,
         groundAcceleration,

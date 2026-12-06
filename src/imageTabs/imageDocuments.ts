@@ -5,7 +5,7 @@
  * pixels are loaded once for all of them.
  */
 import type { ImageKind } from "@foss-earth/images";
-import type { WindowTabDefinition } from "@foss-earth/ui/windowing";
+import type { WindowTabDefinition } from "@g-ai/3d-ui/windowing";
 
 /** The tab with the File and URL controls, offered under + in either window. */
 export const OPEN_IMAGE_TAB = "open-image";

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { WindowSideSnapshot, WindowWorkspaceSnapshot } from "@foss-earth/ui/windowing";
+import type { WindowSideSnapshot, WindowWorkspaceSnapshot } from "@g-ai/3d-ui/windowing";
 import { createImageDocumentRegistry, imageTabDefinitions, IMAGE_JOIN_GROUP, OPEN_IMAGE_TAB, type ImageDocumentDescription } from "./imageDocuments";
 import { imageParticipation, openImageTabs } from "./imageParticipation";
 

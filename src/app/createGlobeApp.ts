@@ -22,8 +22,9 @@ import { earthComputeScheduling } from "./computeReport";
 import { createEarthFeatureFramePreparation } from "./framePreparation";
 import type { GlobeFramePreparation } from "@foss-earth/engine/babylon";
 import { createEarthUiHost } from "./uiHost";
-import { attachBootLog, bootStep, createGameLog, type GameLogLine, type GameLogTone } from "@foss-earth/ui/browser";
-import { applyRendererChoice } from "@foss-earth/renderer/babylon";
+import { attachBootLog, bootStep, createGameLog, type GameLogLine, type GameLogTone } from "@g-ai/3d-ui/browser";
+import { applyRendererChoice, paniniDrawnProjection } from "@foss-earth/renderer/babylon";
+import { paniniSourceToOutputNdc } from "@foss-earth/renderer";
 import { RASTER_BASE_MAP_SOURCES, type RasterBaseMapSource } from "@foss-earth/engine";
 import {
   resolveMapRuntimeConfig,
@@ -34,23 +35,23 @@ import { TERRAIN_SOURCES, type TerrainSource } from "@foss-earth/engine";
 import { getAppSettings } from "../settings/appSettings";
 import { openAccountSession } from "./accountSession";
 import { INPUT_SENSITIVITY_IDS, PERFORMANCE_HUD_METRICS, POSITION_ALTITUDE_ID, TOOLBAR_EDIT_PRIORITIES_ID, TOOLBAR_PRIORITIES, toolbarPriorityParameterId } from "../settings/catalogue";
-import { createParameterControl, type ParameterControlHandle } from "@foss-earth/ui/browser";
-import { createParameterSection, type ParameterSectionHandle } from "@foss-earth/ui/browser";
-import { createThemeControl } from "@foss-earth/ui/browser";
-import { attachResetButton } from "@foss-earth/ui/browser";
-import { createPresetsSection } from "@foss-earth/ui/browser";
-import { createSavedSettingsSection } from "@foss-earth/ui/browser";
-import { createAppFilesSection, describeAppFiles, describeIsolation } from "@foss-earth/ui/browser";
-import { createDiagnosticsSection } from "@foss-earth/ui/browser";
-import { createBugReportPanel } from "@foss-earth/ui/browser";
-import { createBrowserDataPanel } from "@foss-earth/ui/browser";
-import { stepKind } from "@foss-earth/ui/diagnostics";
-import { WORLD_EDGES_ID } from "@foss-earth/ui/settings";
+import { createParameterControl, type ParameterControlHandle } from "@g-ai/3d-ui/browser";
+import { createParameterSection, type ParameterSectionHandle } from "@g-ai/3d-ui/browser";
+import { createThemeControl } from "@g-ai/3d-ui/browser";
+import { attachResetButton } from "@g-ai/3d-ui/browser";
+import { createPresetsSection } from "@g-ai/3d-ui/browser";
+import { createSavedSettingsSection } from "@g-ai/3d-ui/browser";
+import { createAppFilesSection, describeAppFiles, describeIsolation } from "@g-ai/3d-ui/browser";
+import { createDiagnosticsSection } from "@g-ai/3d-ui/browser";
+import { createBugReportPanel } from "@g-ai/3d-ui/browser";
+import { createBrowserDataPanel } from "@g-ai/3d-ui/browser";
+import { stepKind } from "@g-ai/3d-ui/diagnostics";
+import { WORLD_EDGES_ID } from "@g-ai/3d-ui/settings";
 import { reportSecrets, startAppDiagnostics, type AppDiagnostics } from "./appDiagnostics";
 import { issueReporterFromBuild } from "./issueReporting";
-import type { IssueReporterConfig } from "@foss-earth/ui/diagnostics";
-import type { TestProvider, TestFeedbackSession } from "@foss-earth/ui/diagnostics";
-import { createTestFeedbackPanel } from "@foss-earth/ui/browser";
+import type { IssueReporterConfig } from "@g-ai/3d-ui/diagnostics";
+import type { TestProvider, TestFeedbackSession } from "@g-ai/3d-ui/diagnostics";
+import { createTestFeedbackPanel } from "@g-ai/3d-ui/browser";
 import { keepAppFiles } from "./appFiles";
 import { getAppIdentity } from "./appIdentity";
 import { createNavigationCurvePreview } from "./navigationCurvePreview";
@@ -62,7 +63,7 @@ import type {
   GlobeLayerContext,
   GlobeViewState,
 } from "@foss-earth/engine";
-import { browserGameLogPorts, createBrowserClipboard, browserReportDownloads, GAME_LOG_SIZE_EVENT, createExternalLinkIcon } from "@foss-earth/ui/browser";
+import { browserGameLogPorts, createBrowserClipboard, browserReportDownloads, GAME_LOG_SIZE_EVENT, createExternalLinkIcon } from "@g-ai/3d-ui/browser";
 import { createPoiTracking } from "@foss-earth/engine/layers";
 import { createLayerRegistry } from "@foss-earth/engine/layers";
 import { MAX_PITCH_DEG } from "@foss-earth/engine";
@@ -75,7 +76,7 @@ import {
 import { createNorthButton, type NorthButtonHandle } from "@foss-earth/toolbar/browser";
 import { createHelpModal, type HelpModalHandle } from "@foss-earth/toolbar/browser";
 import { HUD_BUTTON_IDS, hudButtonParameterId, type HudButtonId } from "@foss-earth/toolbar";
-import type { PanelSection } from "@foss-earth/ui/react";
+import type { PanelSection } from "@g-ai/3d-ui/react";
 import type { WindowOverlayHandle } from "../shell/WindowOverlay";
 import { createMapSourcePanel, createOverviewMap } from "@foss-earth/engine/panels";
 import { createMapDetailController, type MapDetailController } from "@foss-earth/engine/settings";
@@ -84,7 +85,7 @@ import { createRendererPanel, getRendererLabel } from "@foss-earth/renderer/pane
 import { reportRendererStart } from "./rendererAdviceLog";
 import { markBoot, markBootOnFrame, markBootSettled } from "./bootMarks";
 import { defineLazyFeature, setLazyFeatureLog, startIdlePrefetch, watchTabIntent } from "./lazyFeature";
-import { createSkyPanel } from "@foss-earth/sky/panels";
+import { createEarthPanel, createSkyPanel } from "@foss-earth/sky/panels";
 import { createDateTimePanel } from "@foss-earth/sky/panels";
 import { createFrameBudgetPanel } from "@foss-earth/renderer/panel";
 import { FRAME_PROFILING_IDS, frameProfilingParameters } from "@foss-earth/renderer/settings";
@@ -115,14 +116,16 @@ import { SCENE_EXAMPLES } from "../scenes/examples";
 import { MIB, type ImageSessionBroker, type MediaStore } from "@foss-earth/images";
 import { createRectangleSurfaceRenderer, type RectangleSurfaceDraw } from "@foss-earth/sphere-image/babylon";
 import { isSafariGestureSupported, type TerrainDecodeWorkers } from "@foss-earth/engine/browser";
-import { observeSurfaceGeometry } from "@foss-earth/ui/browser";
+import { observeSurfaceGeometry } from "@g-ai/3d-ui/browser";
 import type { ImageTabId } from "../imageTabs/imageDocuments";
 import { createRectangleImageSourceLoader } from "../imageTabs/imageSources";
 import { createImageSurfaceHost, type ImageSurfaceHost } from "../imageTabs/imageSurfaceHost";
 import { textureReadiness } from "./textureReadiness";
 import { randomId } from "./randomId";
 import { createEarthSceneHost } from "./sceneHost";
+import { createLiveShare } from "../share";
 import { createHeadsetPanel } from "./immersive/headsetPanel";
+import { createCameraPanel } from "./cameraPanel";
 import type { HeadsetSession } from "./immersive/headsetSession";
 import { attemptEarthCleanup } from "./nativeResources";
 import { attachShellWorldViewport } from "./worldViewport";
@@ -195,15 +198,19 @@ export interface GlobeAppHandle extends GlobeHandle {
   browserDataTab: HTMLElement;
   onBugReportShow(): void;
   /** A flat top-down map of the camera, for the host's Map tab. */
-  overviewTab: HTMLElement;
-  /** The basemap and elevation choice, for the host's Basemap tab. */
   mapTab: HTMLElement;
+  /** The basemap and elevation choice, for the host's Basemap tab. */
+  basemapTab: HTMLElement;
   /** Corners and an optional height for areas of the earth, for the host's Select area tab. */
   areaTab: HTMLElement;
   /** The areas drawn on the earth and edited in Select area. */
   earthAreas: EarthAreaStore;
   /** The GPU renderer choice, for the host's Renderer tab. */
   rendererTab: HTMLElement;
+  /** Exposure and lens controls, for the host's Camera tab. */
+  cameraTab: HTMLElement;
+  /** Street lights and Earth-surface controls, for the host's Earth tab. */
+  earthTab: HTMLElement;
   /** Where the Sun is, the atmosphere, the ground under it and exposure, for the host's Sky tab. */
   skyTab: HTMLElement;
   /** The dials that set the time the Sun is placed for, for the host's Date and time tab. */
@@ -241,6 +248,8 @@ export interface GlobeAppOptions {
   preferGoogleTiles?: boolean;
   getSurfaceHeightMeters?: (latDeg: number, lonDeg: number) => number | null;
   terrainSource?: string | TerrainSource | null;
+  /** Optional base URL for static `foss-earth/ocean-data` coastline & bathymetry supertiles. */
+  oceanDataBaseUrl?: string;
   /** @deprecated Ignored: terrain detail is `map.detail.terrain.*`, adjusted by `map.auto.*`. */
   rasterQuality?: unknown;
   onPoiSpriteSizeChange?: (params: PoiSpriteSizeParams) => void;
@@ -280,6 +289,14 @@ const gamepadEditorFeature = defineLazyFeature({
   prefetch: "intent",
   tabs: ["controls"],
   load: () => import("@felipegalind0/gamepad-tools/ui"),
+});
+/** Live sharing (src/share), fetched when the pointer reaches the Share tab or a share's link opens the page. */
+const liveShareFeature = defineLazyFeature({
+  id: "live-share",
+  label: "live sharing",
+  prefetch: "intent",
+  tabs: ["host:share"],
+  load: () => import("../share/feature"),
 });
 /** The site's GitHub repository, whose latest deploy About names. */
 
@@ -407,7 +424,7 @@ export async function createGlobeApp(
               <div class="help-axis-note">Changes Heading\u202F/\u202FPitch</div>
             </div>
           </div>
-          <p class="help-zoom">Zoom \u2014 Scroll wheel\u00B7Pinch\u00B7Triggers <small>(controller)</small></p>
+          <p class="help-zoom">Zoom \u2014 +\u2009/\u2009\u2212\u00B7Scroll wheel\u00B7Pinch\u00B7Triggers <small>(controller)</small></p>
           <p class="help-zoom">Right drag and two-finger drag tilt around the compass. Wheel and pinch zoom toward the ground under the pointer or fingers, or toward the compass when Zoom center is View center, in Controls \u2192 Orbit.</p>
           <p class="help-zoom">Controller \u2014 top face button resets north-up\u00B7Change bindings in Controls \u2192 Controller</p>
           <button id="helpModalDismiss" class="modal-dismiss" type="button">Got it</button>
@@ -582,6 +599,7 @@ export async function createGlobeApp(
     preferGoogleTiles: mapConfig.preferGoogleTiles,
     rasterBaseMap: mapConfig.rasterBaseMap,
     terrainSource: mapConfig.terrainSource,
+    oceanDataBaseUrl: options.oceanDataBaseUrl,
     rasterImagery: mapConfig.rasterImagery,
     getSurfaceHeightMeters: options.getSurfaceHeightMeters,
     onStatusChange: applyRuntimeStatus,
@@ -748,7 +766,7 @@ export async function createGlobeApp(
         layout: settings.get(MAP_SOURCE_HUD_LAYOUT_ID) === "expanded" ? "expanded" : "compact",
         document, ui: { createExternalLinkIcon, attachMapDownloadSpeed, setMapSourceLabel, attachTileStreamingActivity },
         activity: runtime,
-        onProviderClick: () => toggleTab("map"),
+        onProviderClick: () => toggleTab("basemap"),
         detail: { controller: mapDetail, document },
         detailPlacement: !settings.has(WORLD_EDGES_ID) || settings.get<boolean>(WORLD_EDGES_ID) ? "inside" : "beside",
       })
@@ -1146,7 +1164,7 @@ export async function createGlobeApp(
   const appFilesSection = createAppFilesSection(appFiles, publishedVersion, ui.refresh, document);
   cleanup.push(() => appFilesSection.destroy());
   diagnostics.addState(async () => `App files: ${describeAppFiles(await appFiles.status())}`);
-  // Whether the page is cross-origin isolated, which a threaded core needs, and why not (ui/src/browser/isolation.ts).
+  // Whether the page is cross-origin isolated, which a threaded core needs, and why not (3d-ui/src/browser/isolation.ts).
   diagnostics.addState(() => `Isolation: ${describeIsolation(window)}`);
   // Requested and actual backend per core, from each core's own status.
   diagnostics.addState(() => `Component execution: ${JSON.stringify(earthWasmCores(browser.runtime) ?? [])}`);
@@ -1169,14 +1187,25 @@ export async function createGlobeApp(
   cleanup.push(() => diagnosticsSection.destroy());
   const bugReportPanel = createBugReportPanel(diagnosticsSource, { document, now: () => new Date(), downloads: browserReportDownloads(URL), issueReporter: options.issueReporter ?? issueReporterFromBuild() });
   cleanup.push(() => bugReportPanel.destroy());
+  let orbitHazeTest: ReturnType<typeof import("./testing/orbitHazeTest").mountOrbitHazeTest> | undefined;
+  const testDownloads = browserReportDownloads(URL);
   const testFeedback = createTestFeedbackPanel({ document, href: window.location.href, now: () => new Date(),
-    downloads: browserReportDownloads(URL), secrets: () => reportSecrets(settings), providers: {
+    downloads: testDownloads, secrets: () => reportSecrets(settings), providers: {
       diagnostics: diagnosticsSource.report,
       execution: () => earthWasmCores(browser.runtime) ?? [],
       scheduling: () => earthComputeScheduling(browser.runtime),
+      haze: () => orbitHazeTest?.snapshot() ?? null,
       ...options.testProviders,
     } });
-  cleanup.push(() => testFeedback?.destroy());
+  const testSession = testFeedback?.session;
+  if (import.meta.env.DEV && testSession?.plan.id === "orbit-haze") {
+    const { mountOrbitHazeTest } = await import("./testing/orbitHazeTest");
+    orbitHazeTest = mountOrbitHazeTest({
+      document, session: testSession, downloads: testDownloads, settings, sky: runtime.sky, view: runtime,
+      backend: () => runtime.renderer.mode,
+    });
+  }
+  cleanup.push(() => { orbitHazeTest?.destroy(); testFeedback?.destroy(); });
   const inputMethodElement = inputMethodSectionEl
     ? sectionOf("controls", "input-method", { main: inputMethodSectionEl, covers: ["input.mode", ...INPUT_SENSITIVITY_IDS] })
     : null;
@@ -1248,7 +1277,11 @@ export async function createGlobeApp(
   // The sky is seen from the camera once its model is on; until then the Sun and its times of day are the view's place's.
   const skyPlace = () => runtime.sky.getEnvironment()?.illumination.observer ?? runtime.getViewState();
   cleanup.push(() => rendererPanel.destroy());
-  const skyPanel = createSkyPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now, settings, getPlace: skyPlace, openDateTime: () => options.overlayApiRef?.current?.openOrSelectTab("time") });
+  const earthExposure = () => { const env = runtime.sky.getEnvironment(); return env ? { ev100: env.ev100, nightLightsEv100: env.nightLightsEv100 } : null; };
+  const earthPanel = createEarthPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, settings, getExposure: earthExposure });
+  cleanup.push(() => earthPanel.destroy());
+  const skyExposure = () => { const env = runtime.sky.getEnvironment(); return env ? { ev100: env.ev100, starEv100: env.starEv100 } : null; };
+  const skyPanel = createSkyPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now, settings, getPlace: skyPlace, getExposure: skyExposure, openDateTime: () => options.overlayApiRef?.current?.openOrSelectTab("time") });
   cleanup.push(() => skyPanel.destroy());
   const dev = createEarthDevHost(window.location.search, { document, runtime, broker: browser.broker, refresh: ui.refresh }, options.devContributions);
   // A dev page's log says what each lazy feature cost when it loaded.
@@ -1275,6 +1308,11 @@ export async function createGlobeApp(
     openSettings: () => options.overlayApiRef?.current?.openOrSelectTab("panorama-settings"),
   });
   sphereViewer = sceneHost.viewer;
+  // The globe's Panini warp would bend a 360° image drawn by the same camera.
+  const panoramaProjection = runtime.scene.onBeforeRenderObservable.add(() => {
+    runtime.setProjectionSuppressed?.(sceneHost.renderer?.immersion.visible === true);
+  });
+  cleanup.push(() => { runtime.scene.onBeforeRenderObservable.remove(panoramaProjection); });
   const sceneFrame = createEarthFeatureFramePreparation({ viewer: sceneHost.viewer,
     isCurrent: sceneHost.isCurrent, requestRender: runtime.requestRender });
   const frameProfiler = runtime.frameProfile.profiler;
@@ -1284,6 +1322,26 @@ export async function createGlobeApp(
   };
   cleanup.push(() => { prepareSceneFrame = null; sceneHost.dispose(); });
   const scenes = sceneHost.controller;
+  // Share: someone far away follows this screen, drawn natively on their device.
+  const liveShare = createLiveShare({
+    app: {
+      window, settings, scenes, viewer: sceneHost.viewer, baseUrl: appBaseUrl, build: __SOURCE_VERSION__,
+      camera: {
+        capture: () => runtime.captureNavigationSnapshot(),
+        restore: snapshot => runtime.restoreNavigationSnapshot(snapshot),
+        held: () => runtime.getNavigationState() !== null,
+        subscribeFrames(listener) {
+          const observer = runtime.scene.onAfterRenderObservable.add(() => listener());
+          return () => { runtime.scene.onAfterRenderObservable.remove(observer); };
+        },
+      },
+      overlay: () => options.overlayApiRef?.current ?? null,
+      googleApiKey: () => options.googleApiKey?.trim() || null,
+    },
+    load: () => liveShareFeature.load(),
+  });
+  cleanup.push(() => liveShare.dispose());
+  hostTabs.push({ id: "host:share", label: "Share", element: liveShare.element });
   const scenesPanel = sceneHost.panel;
   const offSceneLog = connectSceneLog(scenes, gameLog);
   cleanup.push(offSceneLog);
@@ -1292,6 +1350,59 @@ export async function createGlobeApp(
   const sphereTabs = sceneHost.tabs;
   const headsetPanel = createHeadsetPanel(document, sceneHost.headset);
   cleanup.push(() => headsetPanel.destroy());
+  const cameraPanel = createCameraPanel({
+    document,
+    ui: ui.publicUi,
+    refresh: ui.refresh,
+    panelStorage: ui.storage,
+    settings,
+    getExposureState: () => {
+      const env = runtime.sky.getEnvironment();
+      if (!env) return null;
+      return {
+        ev100: env.ev100,
+        meteredEv100: env.meteredEv100,
+        adaptedEv100: env.adaptedEv100,
+        exposureHeld: env.exposureHeld,
+        whiteLuminance: env.whiteLuminance,
+        lensFlare: env.lensFlare,
+      };
+    },
+    getLensState: () => {
+      const activeCamera = runtime.scene.activeCamera ?? runtime.geospatialCamera ?? null;
+      const activeFovRad = typeof activeCamera?.fov === "number" && Number.isFinite(activeCamera.fov) ? activeCamera.fov : null;
+      const renderWidth = runtime.engine.getRenderWidth();
+      const renderHeight = runtime.engine.getRenderHeight();
+      let viewportAspect: number | null = null;
+      if (renderWidth > 0 && renderHeight > 0) {
+        if (activeCamera?.viewport) {
+          const vp = cameraViewportFromTop(activeCamera, renderWidth, renderHeight);
+          if (vp.width > 0 && vp.height > 0) viewportAspect = vp.width / vp.height;
+        }
+        if (viewportAspect === null) viewportAspect = renderWidth / renderHeight;
+      }
+      const nav = runtime.getNavigationState();
+      const sceneStatus = scenes.state().status;
+      const scenePhase = sceneStatus?.phase;
+      const sceneFovDeg = sceneStatus?.view?.verticalFovDeg ?? null;
+      let activeFovDeg = activeFovRad !== null ? activeFovRad * RAD_TO_DEG : null;
+      let overrideReason: string | null = null;
+      if (sceneHost.headset.presenting) {
+        overrideReason = "XR headset session";
+      } else if (scenePhase === "immersive" || scenePhase === "entering" || scenePhase === "exiting") {
+        if (typeof sceneFovDeg === "number" && Number.isFinite(sceneFovDeg)) activeFovDeg = sceneFovDeg;
+        overrideReason = "360 panorama view";
+      } else if (sceneStatus?.overview && sceneStatus.overview !== "none") {
+        overrideReason = "Scene overview";
+      } else if (nav?.presenting) {
+        overrideReason = `Navigation lease (${nav.owner})`;
+      }
+      return { activeFovDeg, viewportAspect, overrideReason };
+    },
+    openSky: () => options.overlayApiRef?.current?.openOrSelectTab("sky"),
+    openControls: () => options.overlayApiRef?.current?.openOrSelectTab("controls"),
+  });
+  cleanup.push(() => cameraPanel.destroy());
   // Image tabs: rectangle images opened from a window's +, drawn after the world on their tab's body.
   const imageLimits = () => ({ responseBytes: settings.get<number>("scene.panorama.responseMiB") * MIB,
     timeoutMs: settings.get<number>("scene.panorama.requestTimeout") * 1000 });
@@ -1457,7 +1568,14 @@ export async function createGlobeApp(
         const fromTop = cameraViewportFromTop(poiCamera, poiEngine.getRenderWidth(), poiEngine.getRenderHeight());
         const vp = new Viewport(fromTop.x, fromTop.y, fromTop.width, fromTop.height);
         const sp = Vector3.Project(orbitTarget, Matrix.IdentityReadOnly, txMatrix, vp);
-        if (sp.z > 0 && sp.z < 1) {
+        // Under Panini the picture shows the point somewhere else.
+        const panini = paniniDrawnProjection(poiCamera);
+        const shownAt = panini ? paniniSourceToOutputNdc(((sp.x - vp.x) / vp.width) * 2 - 1, 1 - ((sp.y - vp.y) / vp.height) * 2, panini) : null;
+        if (shownAt) {
+          sp.x = vp.x + ((shownAt[0] + 1) / 2) * vp.width;
+          sp.y = vp.y + ((1 - shownAt[1]) / 2) * vp.height;
+        }
+        if (sp.z > 0 && sp.z < 1 && (!panini || shownAt)) {
           const rect = poiCanvas.getBoundingClientRect();
           const scaleX = rect.width / poiEngine.getRenderWidth();
           const scaleY = rect.height / poiEngine.getRenderHeight();
@@ -1505,6 +1623,14 @@ export async function createGlobeApp(
     perfMetricsPill?.classList.add("is-active");
   }
 
+  // The dev agent page is a separate module. It reads this, and only while Vite is serving.
+  if (import.meta.env.DEV) {
+    const agentHost = { settings, runtime, diagnostics };
+    const agentRoot = globalThis as { __fossEarthAgentHost?: typeof agentHost };
+    agentRoot.__fossEarthAgentHost = agentHost;
+    cleanup.push(() => { if (agentRoot.__fossEarthAgentHost === agentHost) delete agentRoot.__fossEarthAgentHost; });
+  }
+
   return {
     runtime,
     inputModeHud,
@@ -1517,16 +1643,18 @@ export async function createGlobeApp(
     wasmSections: wasm.sections,
     aboutTab: about.element,
     bugReportTab: bugReportPanel.element,
-    testFeedbackTab: testFeedback?.element,
+    testFeedbackTab: orbitHazeTest?.element ?? testFeedback?.element,
     testFeedback: testFeedback?.session ?? undefined,
     accountTab: account.panel,
     browserDataTab: browserData.element,
     onBugReportShow: () => bugReportPanel.show(),
-    overviewTab: overviewMap.element,
-    mapTab: mapPanel.element,
+    mapTab: overviewMap.element,
+    basemapTab: mapPanel.element,
     areaTab: areaPanel.element,
     earthAreas,
     rendererTab: rendererPanel.element,
+    cameraTab: cameraPanel.element,
+    earthTab: earthPanel.element,
     skyTab: skyPanel.element,
     timeTab: timePanel.element,
     scenesTab: scenesPanel.element,
@@ -1544,6 +1672,7 @@ export async function createGlobeApp(
     onTabVisibility(tabId, visible) {
       if (tabId === "dev") dev.tab?.onOpenChange(visible);
       if (tabId === "controls" && visible) showGamepadEditor();
+      if (tabId === "host:share" && visible) liveShare.shown();
       if (tabId === "scenes") scenesPanel.setShown(visible);
       if (tabId === "about" && visible) for (const listener of [...aboutShown]) listener();
       if (tabId === "location") {

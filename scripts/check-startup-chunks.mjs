@@ -40,7 +40,7 @@ const page = await readFile(new URL('../index.html', manifestUrl), 'utf8');
 const map = page.match(/<script type="application\/json" id="foss-earth-lazy-features">([^<]*)<\/script>/)?.[1];
 assert(map, 'The page names no lazy features');
 const features = JSON.parse(map);
-for (const id of ['gamepad-editor', 'pose-editor', 'scene-thumbnails']) {
+for (const id of ['gamepad-editor', 'pose-editor', 'scene-thumbnails', 'live-share']) {
   assert(features[id]?.urls.length > 0, `Lazy feature ${id} is missing from the page or loads with it`);
 }
 console.log("Startup chunks verified: React, the overlay, Babylon's PBR materials, its MeshBuilder and the lazy features load after the page starts.");

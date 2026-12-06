@@ -1,8 +1,8 @@
 /** Legacy Earth browser defaults around public UI implementations. */
-import * as ui from "@foss-earth/ui/browser";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import * as ui from "@g-ai/3d-ui/browser";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { getAppSettings } from "../settings/appSettings";
-export * from "@foss-earth/ui/browser";
+export * from "@g-ai/3d-ui/browser";
 
 function storage() {
   try { return window.localStorage; } catch { return null; }

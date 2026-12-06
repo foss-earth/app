@@ -11,7 +11,9 @@
  * isolates the dev and preview pages when FOSS_EARTH_ISOLATION asks, so a
  * threaded WebAssembly core can share memory; `networkHttps()` defaults dev to
  * LAN https and prints QR invitations. A secure page is needed on another device
- * before it can share memory or use WebGPU.
+ * before it can share memory or use WebGPU. `agentBridge()` lets a local agent
+ * inspect the running dev page. `shareRelay()` passes a live share's encrypted
+ * frames between its pages, on the dev and preview servers.
  */
 export * from "./appFiles.ts";
 export * from "./babylonShaderChunks.ts";
@@ -21,3 +23,5 @@ export * from "./headsetEmulator.ts";
 export * from "./lazyFeatures.ts";
 export * from "./localSource.ts";
 export * from "./networkHttps.ts";
+export * from "./agentBridge.ts";
+export * from "./shareRelay.ts";

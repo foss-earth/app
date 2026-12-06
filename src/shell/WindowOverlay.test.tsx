@@ -3,8 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { ViewerTabsSnapshot } from "@foss-earth/sphere-image/panels";
-import { SAVED_WORKSPACE_STORAGE_KEY } from "@foss-earth/ui/browser";
-import { createSettingsRegistry, TAB_PICKER_ID, UI_PARAMETERS } from "@foss-earth/ui/settings";
+import { SAVED_WORKSPACE_STORAGE_KEY } from "@g-ai/3d-ui/browser";
+import { createSettingsRegistry, TAB_PICKER_ID, UI_PARAMETERS } from "@g-ai/3d-ui/settings";
 import { WindowOverlay } from "./WindowOverlay";
 import type { WindowOverlayHandle } from "./WindowOverlay";
 
@@ -27,6 +27,25 @@ it("opens Select area from the tab list", async () => {
   }
 });
 
+it("opens the Earth tab labeled Earth with its content and preset save footer", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  const overlayApiRef: { current: WindowOverlayHandle | null } = { current: null };
+  const earthTab = document.createElement("div"); earthTab.textContent = "STREET_LIGHTS_CONTENT";
+  try {
+    await act(async () => root.render(<WindowOverlay
+      getViewState={() => null} setViewState={() => {}} storage={null}
+      locationSearchProvider={async () => []} overlayApiRef={overlayApiRef} earthTab={earthTab} />));
+    await act(async () => overlayApiRef.current!.openOrSelectTab("earth"));
+    expect(host.querySelector('[data-tab-id="earth"]')?.textContent).toBe("Earth");
+    expect(host.textContent).toContain("STREET_LIGHTS_CONTENT");
+    expect(host.querySelector(".foss-earth-tab-preset-host")).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();
+  }
+});
+
 it("opens a custom Test tab once and lets the user switch away while testing", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"); document.body.append(host);
@@ -37,12 +56,12 @@ it("opens a custom Test tab once and lets the user switch away while testing", a
   const render = () => act(async () => root.render(<WindowOverlay
     getViewState={() => null} setViewState={() => {}} storage={null}
     locationSearchProvider={async () => []} overlayApiRef={overlayApiRef}
-    testFeedbackTab={testFeedbackTab} mapTab={mapTab}
+    testFeedbackTab={testFeedbackTab} basemapTab={mapTab}
   />));
   try {
     await render();
     expect(host.textContent).toContain("CUSTOM_TEST_CHECKLIST");
-    await act(async () => overlayApiRef.current!.openOrSelectTab("map"));
+    await act(async () => overlayApiRef.current!.openOrSelectTab("basemap"));
     await render();
     expect(host.textContent).toContain("MAP_CONTENT");
     expect(testFeedbackTab.isConnected).toBe(false);
@@ -62,7 +81,7 @@ it.each([390, 1280])("remembers window sizes through map/photo transitions and r
     return { x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height, toJSON() {} };
   });
   const values = new Map([[SAVED_WORKSPACE_STORAGE_KEY, JSON.stringify({
-    primary: { tabs: ["map"], activeTab: "map", collapsed: false, width: 340, height: 280 },
+    primary: { tabs: ["basemap"], activeTab: "basemap", collapsed: false, width: 340, height: 280 },
     secondary: { tabs: [], activeTab: null, collapsed: false, width: 300, height: 320 },
   })]]);
   const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } };
@@ -87,7 +106,7 @@ it.each([390, 1280])("remembers window sizes through map/photo transitions and r
   let root = createRoot(host);
   const render = () => act(async () => root.render(<WindowOverlay
     getViewState={() => null} setViewState={() => {}} storage={storage}
-    mapTab={mapTab} rendererTab={rendererTab} sphereTabs={sphereTabs}
+    basemapTab={mapTab} rendererTab={rendererTab} sphereTabs={sphereTabs}
     locationSearchProvider={async () => []}
   />));
   const phone = screenWidth === 390;

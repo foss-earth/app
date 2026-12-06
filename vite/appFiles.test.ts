@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BUILD_STAMP_META, buildStampOf } from "../src/app/buildStamp";
 import { APP_FILES_WORKER, APP_SOURCE_META, appFiles, appFilesWorker, buildStamp, FOSS_EARTH_SOURCE_META, fossEarthSource, MAP_TILE_HOSTS } from "./appFiles";
 import type { IsolationMode } from "./crossOriginIsolation";
-import { APP_ISOLATION_PREPARE } from "@foss-earth/ui/vite";
+import { APP_ISOLATION_PREPARE } from "@g-ai/3d-ui/vite";
 import { RASTER_BASE_MAP_SOURCES, TERRAIN_SOURCES } from "@foss-earth/engine";
 
 const ORIGIN = "https://tour.test";

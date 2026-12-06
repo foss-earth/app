@@ -2,13 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { createGlobeApp, type GlobeAppHandle } from "./createGlobeApp";
-import { trackViewportInsets, markBrowserAppReady } from "@foss-earth/ui/browser";
+import { trackViewportInsets, markBrowserAppReady } from "@g-ai/3d-ui/browser";
 import { wantsReportOnly, showReportOnly } from "./reportOnly";
 import { mountGlobeApp } from "./mountGlobeApp";
 
 vi.mock("react-dom/client", () => ({ createRoot: vi.fn() }));
 vi.mock("./createGlobeApp", () => ({ createGlobeApp: vi.fn(), getAppIdentity: vi.fn() }));
-vi.mock("@foss-earth/ui/browser", async importOriginal => ({ ...await importOriginal<typeof import("@foss-earth/ui/browser")>(), trackViewportInsets: vi.fn(), markBrowserAppReady: vi.fn() }));
+vi.mock("@g-ai/3d-ui/browser", async importOriginal => ({ ...await importOriginal<typeof import("@g-ai/3d-ui/browser")>(), trackViewportInsets: vi.fn(), markBrowserAppReady: vi.fn() }));
 vi.mock("../shell/WindowOverlay", () => ({ WindowOverlay: () => null }));
 vi.mock("../settings/appSettings", () => ({ getAppSettings: vi.fn() }));
 vi.mock("./reportOnly", () => ({ wantsReportOnly: vi.fn(() => false), showReportOnly: vi.fn() }));

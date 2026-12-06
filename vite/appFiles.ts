@@ -27,7 +27,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
-import { appFiles as sharedAppFiles, appFilesWorker as sharedAppFilesWorker } from "@foss-earth/ui/vite";
+import { appFiles as sharedAppFiles, appFilesWorker as sharedAppFilesWorker } from "@g-ai/3d-ui/vite";
 import { definedString, buildStamp } from "@foss-earth/about/vite";
 export { definedString, buildStamp } from "@foss-earth/about/vite";
 import { BUILD_STAMP_META } from "../src/app/buildStamp.ts";

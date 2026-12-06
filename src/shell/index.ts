@@ -43,8 +43,8 @@ export {
   type SectionsElementHandle,
 } from "../app/shellCompatibility";
 export { createParameterControl, describeProvenance, type ParameterControlHandle } from "../app/shellCompatibility";
-export { markParametersApplied } from "@foss-earth/ui/browser";
-export { attachParameterReset, attachResetButton, createResetButton, resetAnchor, type ResetBadgeHandle, type ResetButtonOptions } from "@foss-earth/ui/browser";
+export { markParametersApplied } from "@g-ai/3d-ui/browser";
+export { attachParameterReset, attachResetButton, createResetButton, resetAnchor, type ResetBadgeHandle, type ResetButtonOptions } from "@g-ai/3d-ui/browser";
 export { createHelpTooltip, closeHelpTooltipWithin, type HelpTooltipHandle, type HelpTooltipOptions } from "../app/shellCompatibility";
 export { createParameterList, createSettingsTransfer, type ParameterListHandle, type SettingsTransferHandle } from "../app/shellCompatibility";
 export { createTrack, detailColour, type TrackFrame, type TrackHandle, type TrackOptions, type TrackRamp, type TrackThumb } from "../app/shellCompatibility";
@@ -62,9 +62,9 @@ export {
 export { connectMapDetailRuntime, type MapDetailRuntime } from "@foss-earth/engine/settings";
 export { connectMapDetailLog } from "@foss-earth/engine/panels";
 export { WindowOverlay, type WindowOverlayHandle, type WindowOverlayProps } from "./WindowOverlay";
-export { SectionsPanel, type PanelSection } from "@foss-earth/ui/react";
-export { MeshInspectorPanel, type MeshInspectorPanelProps } from "@foss-earth/ui/react";
-export { ChoiceTrack, HelpTip, IconButton, ParameterSettings, Resettable, type ChoiceTrackChoice, type ChoiceTrackProps, type IconButtonProps, type ResettableProps } from "@foss-earth/ui/react";
+export { SectionsPanel, type PanelSection } from "@g-ai/3d-ui/react";
+export { MeshInspectorPanel, type MeshInspectorPanelProps } from "@g-ai/3d-ui/react";
+export { ChoiceTrack, HelpTip, IconButton, ParameterSettings, Resettable, type ChoiceTrackChoice, type ChoiceTrackProps, type IconButtonProps, type ResettableProps } from "@g-ai/3d-ui/react";
 export { createMapSourcePanel, type MapSourcePanelHandle, type MapSourcePanelOptions, type MapSourceStatus } from "@foss-earth/engine/panels";
 export { createOverviewMap, type OverviewMapHandle, type OverviewMapOptions, type OverviewMapOverlay, type OverviewMapOverlayFrame } from "@foss-earth/engine/panels";
 export { createRendererPanel, getRendererLabel, type RendererPanelHandle, type RendererPanelOptions } from "@foss-earth/renderer/panel";
@@ -77,7 +77,7 @@ export { createSceneHud, type SceneHudHandle } from "@foss-earth/toolbar/browser
 export { createViewerTabs as createSphereTabs, type ViewerTabs as SphereTabs, type ViewerPanelPorts as SphereTabsOptions, type ViewerTabsSnapshot as SphereTabsSnapshot } from "@foss-earth/sphere-image/panels";
 export { connectSceneLog } from "@foss-earth/scenes/browser";
 export { PANEL_SECTIONS_OPEN_STORAGE_KEY } from "../app/shellCompatibility";
-export { SAVED_WORKSPACE_STORAGE_KEY } from "@foss-earth/ui/windowing";
+export { SAVED_WORKSPACE_STORAGE_KEY } from "@g-ai/3d-ui/windowing";
 export { trackViewportInsets, VIEWPORT_INSET_BOTTOM_PROPERTY, type ViewportInsetsHandle } from "../app/shellCompatibility";
 export { createInputModeHud, type InputModeHudOptions, type InputModeHudHandle } from "@foss-earth/engine/panels";
 export { createPositionReadout, type PositionReading, type PositionReadoutHandle, type PositionReadoutOptions } from "@foss-earth/toolbar/browser";

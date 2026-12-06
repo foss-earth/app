@@ -16,8 +16,8 @@ import {
 } from "@foss-earth/sphere-image";
 import type { RectangleSampling, RectangleSurfaceDraw, RectangleSurfaceHandle, RectangleSurfaceTexture } from "@foss-earth/sphere-image/babylon";
 import { attachLookInput, createWheelGestureRouter, type LookInputBinding } from "@foss-earth/sphere-image/input";
-import type { SurfaceGeometry, SurfaceGeometryPort } from "@foss-earth/ui/browser";
-import type { WindowSlotId, WorkspaceSnapshotSource } from "@foss-earth/ui/windowing";
+import type { SurfaceGeometry, SurfaceGeometryPort } from "@g-ai/3d-ui/browser";
+import type { WindowSlotId, WorkspaceSnapshotSource } from "@g-ai/3d-ui/windowing";
 import { discoverFileImage, discoverUrlImage, type ImageDiscovery, type ImageDiscoveryPorts } from "./imageDiscovery";
 import { createImageDocumentRegistry, OPEN_IMAGE_TAB, type ImageDocument, type ImageDocumentRegistry } from "./imageDocuments";
 import { imageParticipation, openImageTabs, type ImageParticipation } from "./imageParticipation";

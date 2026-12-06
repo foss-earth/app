@@ -1,6 +1,6 @@
 /** Earth owns app policy and toolbar item descriptors; owners supply parameter behavior. */
 import { CHECK_PUBLISHED_EVERY_DEFAULT } from "../../app/publishedVersion";
-import { UI_PARAMETERS, type ParameterSpec } from "@foss-earth/ui/settings";
+import { UI_PARAMETERS, type ParameterSpec } from "@g-ai/3d-ui/settings";
 import {
   createToolbarParameters, POSITION_PARAMETERS, MAP_SOURCE_HUD_LAYOUT_PARAMETERS, TOOLBAR_ACTIVITY_OUTLINE_PARAMETERS, TOOLBAR_BOTTOM_CLEARANCE_PARAMETERS,
   type ToolbarItemDescriptor,

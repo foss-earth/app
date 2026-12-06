@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { WindowOverlay, type WindowOverlayHandle } from "@foss-earth/ui/react";
-import { browserOverlayGeometry, browserOverlayLayout } from "@foss-earth/ui/browser";
+import { WindowOverlay, type WindowOverlayHandle } from "@g-ai/3d-ui/react";
+import { browserOverlayGeometry, browserOverlayLayout } from "@g-ai/3d-ui/browser";
 import { imageTabDefinitions, isImageInstanceTab, OPEN_IMAGE_TAB, type ImageTabId } from "../imageTabs/imageDocuments";
 import { ImageSurfaceBody } from "../imageTabs/ImageTabs";
 import type { ImageSurfaceHost } from "../imageTabs/imageSurfaceHost";

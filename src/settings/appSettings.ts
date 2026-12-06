@@ -2,8 +2,8 @@ import { FOSS_EARTH_MIGRATIONS, FOSS_EARTH_PARAMETERS, FOSS_EARTH_SECTION_TITLES
 import { BUILT_IN_PRESETS } from "./presets";
 import { DEV_CONTROLS_PARAMETERS, NAVIGATION_ANCHOR_PRESETS } from "@foss-earth/engine/settings";
 import { wantsDev } from "@foss-earth/dev";
-import { createBrowserSettingsRegistry, readDeviceContext } from "@foss-earth/ui/browser";
-import { linkParameterGroup, SETTINGS_STORAGE_KEY, URL_PARAMETER_PREFIX, type SettingsRegistry } from "@foss-earth/ui/settings";
+import { createBrowserSettingsRegistry, readDeviceContext } from "@g-ai/3d-ui/browser";
+import { linkParameterGroup, SETTINGS_STORAGE_KEY, URL_PARAMETER_PREFIX, type SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { bindEarthSettingsUrl } from "../app/settingsUrlBinding";
 import { noteVisitGoogleKey } from "../app/visitGoogleKey";
 

@@ -109,4 +109,4 @@ blending it. The globe covers it, so nothing shows through.
 
 [r-cat]: https://github.com/foss-earth/renderer/blob/63984f44225f07af070f41764202213e9040177e/src/settings/catalogue.ts#L26-L111
 [r-dyn]: https://github.com/foss-earth/renderer/blob/63984f44225f07af070f41764202213e9040177e/src/dynamicResolution.ts
-[ui-blur]: https://github.com/foss-earth/ui/blob/6bd0212e76c6b613f2326746162bdfb1d4fca6d4/src/windowing/styles/windowing.css#L82-L92
+[ui-blur]: https://github.com/g-AI-org/3d-ui/blob/6bd0212e76c6b613f2326746162bdfb1d4fca6d4/src/windowing/styles/windowing.css#L82-L92

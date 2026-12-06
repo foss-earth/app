@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 it("keeps Return to map under the windows, so it never covers a window's grip", () => {
   const style = document.createElement("style");
   style.textContent = [
-    readFileSync(join(import.meta.dirname, "../../node_modules/@foss-earth/ui/src/windowing/styles/windowing.css"), "utf8"),
+    readFileSync(join(import.meta.dirname, "../../node_modules/@g-ai/3d-ui/src/windowing/styles/windowing.css"), "utf8"),
     readFileSync(join(import.meta.dirname, "sphere.css"), "utf8"),
   ].join("\n");
   document.head.append(style);

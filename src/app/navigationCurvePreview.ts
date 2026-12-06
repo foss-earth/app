@@ -1,5 +1,5 @@
 import { navigationCurveShare } from "@foss-earth/engine";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 
 /** Static SVG, redrawn on settings changes only. Shares the motion model's curve function. */
 export function createNavigationCurvePreview(document: Document, settings: SettingsRegistry) {

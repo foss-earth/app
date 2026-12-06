@@ -5,7 +5,7 @@
  * image on the view. Narrow-screen folding is presentation, not membership.
  */
 import type { RectangleSide, RectangleSlotDocument } from "@foss-earth/sphere-image";
-import type { WindowSideSnapshot, WindowWorkspaceSnapshot } from "@foss-earth/ui/windowing";
+import type { WindowSideSnapshot, WindowWorkspaceSnapshot } from "@g-ai/3d-ui/windowing";
 import { isImageInstanceTab, type ImageDocument } from "./imageDocuments";
 
 export interface ImageParticipation {

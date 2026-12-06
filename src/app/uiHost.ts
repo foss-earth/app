@@ -3,8 +3,8 @@ import {
   appendHostSections, attachParameterReset, checkChoice, createChoiceGroup, createChoiceNote,
   createDial, createExternalLinkIcon, createHelpTooltip, createIconButton, createParameterControl,
   createParameterSection, createSectionsElement, createTrack, wrapTurn,
-} from "@foss-earth/ui/browser";
-import type { SettingsRegistry, SettingsStorage } from "@foss-earth/ui/settings";
+} from "@g-ai/3d-ui/browser";
+import type { SettingsRegistry, SettingsStorage } from "@g-ai/3d-ui/settings";
 import type { RendererPanelUiPort } from "@foss-earth/renderer/panel";
 
 export function createEarthUiHost(settings: SettingsRegistry, document: Document) {

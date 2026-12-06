@@ -145,9 +145,9 @@ a real device's browser, frame rate or lenses treat it.
 ### Local source
 
 The app uses every Earth library straight from its checkout. `package.json` links
-each one (`file:../ui`), and Vite compiles their TypeScript, so a change in
-`../ui/src` shows up in the running app without building or installing anything
-in `ui/`. Only `app/` has a `node_modules`: the libraries' imports of Babylon,
+each one (`file:../../g-ai/3d-ui`), and Vite compiles their TypeScript, so a
+change in `../../g-ai/3d-ui/src` shows up in the running app without building or
+installing anything in `3d-ui/`. Only `app/` has a `node_modules`: the libraries' imports of Babylon,
 React and the rest resolve from it, so there is one copy of each.
 
 - Each library's `package.json` exports have a `source` condition that points at

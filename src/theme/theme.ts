@@ -1,8 +1,8 @@
 /** Earth host binding for the public UI controller; no eager import setup. */
-import { createThemeController, type ThemeController, type GlobeTheme } from "@foss-earth/ui/browser";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import { createThemeController, type ThemeController, type GlobeTheme } from "@g-ai/3d-ui/browser";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { getAppSettings } from "../settings/appSettings";
-export type { GlobeTheme } from "@foss-earth/ui/browser";
+export type { GlobeTheme } from "@g-ai/3d-ui/browser";
 let current: { settings: SettingsRegistry; controller: ThemeController } | null = null;
 export function bindEarthTheme(settings: SettingsRegistry, document: Document): ThemeController {
   if (current?.settings === settings) return current.controller;

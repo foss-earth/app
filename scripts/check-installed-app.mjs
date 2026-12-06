@@ -14,8 +14,8 @@ const fixtureRoot = path.join(owner, "fixtures", "public-app-consumer");
 const routes = [".", "./runtime", "./shell", "./input", "./input-mode.css", "./immersive", "./immersive.css", "./shell.css", "./windowing", "./windowing.css", "./layers", "./lights", "./cameraMath", "./diagnostics", "./heights", "./diagnosticDrawing", "./mapDetailPolicy", "./perf", "./scenes", "./scenes/schema.json", "./settings", "./sky", "./weather", "./smoothElevation", "./style.css", "./vite"];
 const runtimeVersions = {
   "foss-earth": "0.1.0",
-  ...Object.fromEntries(["ui", "renderer", "engine", "toolbar", "about", "dev", "sky", "weather", "images", "rectangle-image", "image-viewer", "scenes", "sphere-cubemap", "sphere-equirectangular", "sphere-tiled-cubemap", "preview-sheets"].map(name => [`@foss-earth/${name}`, "0.1.0"])),
-  "@felipegalind0/gamepad-tools": "0.1.0", "@babylonjs/core": "8.56.2", "@babylonjs/loaders": "8.56.2",
+  ...Object.fromEntries(["renderer", "engine", "toolbar", "about", "dev", "sky", "weather", "images", "rectangle-image", "image-viewer", "scenes", "sphere-cubemap", "sphere-equirectangular", "sphere-tiled-cubemap", "preview-sheets"].map(name => [`@foss-earth/${name}`, "0.1.0"])),
+  "@g-ai/3d-ui": "0.1.0", "@felipegalind0/gamepad-tools": "0.1.0", "@babylonjs/core": "8.56.2", "@babylonjs/loaders": "8.56.2",
   "3d-tiles-renderer": "0.4.24", "react": "19.2.6", "react-dom": "19.2.6",
 };
 const requiredTools = { typescript: "5.9.3" };
@@ -163,7 +163,7 @@ try {
     verifiedPins.set(pin.name, { ...pin, archive });
   }
   for (const [name, version] of Object.entries(runtimeVersions)) {
-    if (name === "foss-earth" || name.startsWith("@foss-earth/") || name.startsWith("@felipegalind0/")) assert.ok(verifiedPins.has(name), `Missing exact runtime archive pin: ${name}`);
+    if (name === "foss-earth" || name.startsWith("@foss-earth/") || name.startsWith("@g-ai/") || name.startsWith("@felipegalind0/")) assert.ok(verifiedPins.has(name), `Missing exact runtime archive pin: ${name}`);
     if (verifiedPins.has(name)) assert.equal(verifiedPins.get(name).version, version);
   }
   assert.equal(verifiedPins.get("foss-earth").archive, appArchive.path); assert.equal(verifiedPins.get("foss-earth").sha256, appArchive.sha256);

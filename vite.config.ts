@@ -10,9 +10,11 @@ import { headsetEmulator } from './vite/headsetEmulator.ts'
 import { lazyFeatures } from './vite/lazyFeatures.ts'
 import { localSource } from './vite/localSource.ts'
 import { poseSave } from './vite/poseSave.ts'
+import { agentBridge } from './vite/agentBridge.ts'
+import { shareRelay } from './vite/shareRelay.ts'
 import { DEFAULT_TILE_URLS, preconnect } from './vite/preconnect.ts'
 import { babylonBarrels, babylonShaderChunks } from '@foss-earth/renderer/vite'
-import { bootTerminal, browserRecovery, testPlans } from '@foss-earth/ui/vite'
+import { bootTerminal, browserRecovery, testPlans } from '@g-ai/3d-ui/vite'
 
 // Both local development and the compiled artifact use the landing site's app route.
 const base = '/app/'
@@ -63,7 +65,7 @@ export default defineConfig({
     // The real adapter's Babylon imports omit .js; resolve them as the app's
     // bundler does so LOD integration tests exercise the installed renderer.
     // Linked libraries are TypeScript source, so they go through the transform too.
-    server: { deps: { inline: [/3d-tiles-renderer\//, /@foss-earth\//, /@felipegalind0\//] } },
+    server: { deps: { inline: [/3d-tiles-renderer\//, /@foss-earth\//, /@g-ai\//, /@felipegalind0\//] } },
     // Scratch and app-managed worktrees hold other checkouts, whose tests are not this tree's.
     exclude: [...configDefaults.exclude, 'build/**', '.delta/**'],
   },
@@ -76,7 +78,9 @@ export default defineConfig({
   // The app's own files are kept on the visitor's device by a service worker (docs/app-files.md),
   // and each page says what it is built from, for the About tab. The boot terminal shows from the page's first bytes.
   // With --host the dev server serves https, so a phone's page is secure: it shares memory and uses WebGPU only then.
-  plugins: [crossOriginIsolation(), networkHttps(), bootTerminal({ title: 'FOSS Earth' }), browserRecovery({ appId: 'foss-earth' }), localSource(), react(), babylonBarrels(), babylonShaderChunks(), lazyFeatures(), appFiles(), builtFrom(), poseSave(), headsetEmulator(),
+  plugins: [crossOriginIsolation(), networkHttps(), bootTerminal({ title: 'FOSS Earth' }), browserRecovery({ appId: 'foss-earth' }), localSource(), react(), babylonBarrels(), babylonShaderChunks(), lazyFeatures(), appFiles(), builtFrom(), poseSave(), agentBridge(), headsetEmulator(),
+    // The Share tab's relay, on the dev and preview servers: it passes encrypted frames between the pages in a share.
+    shareRelay(),
     // npm run dev only: /app/test/<name> opens the Test tab with build/test-plans/<name>.json (docs/docs/test-feedback.md).
     testPlans(),
     // First in <head>: open the default maps' tile connections while the modules download.

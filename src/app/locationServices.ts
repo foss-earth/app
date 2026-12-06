@@ -6,7 +6,7 @@ import {
   createLocationSearch,
   createLocationSearchTuning,
 } from "@foss-earth/engine/location-provider";
-import type { SettingsRegistry, SettingsStorage } from "@foss-earth/ui/settings";
+import type { SettingsRegistry, SettingsStorage } from "@g-ai/3d-ui/settings";
 
 export interface EarthLocationServicesPorts {
   storage: SettingsStorage | null;

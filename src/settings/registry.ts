@@ -1,2 +1,2 @@
 /** Compatibility route: UI is the sole settings implementation. */
-export * from "@foss-earth/ui/settings";
+export * from "@g-ai/3d-ui/settings";

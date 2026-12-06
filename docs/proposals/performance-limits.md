@@ -1472,7 +1472,7 @@ Each estimate above needs a number before its decision. These are cheap:
 [e-raster-mat]: https://github.com/foss-earth/engine/blob/f77da98e85b1a4ae32dd9024b14342817600684f/src/babylon/createRasterTilesRuntime.ts#L329-L333
 [e-atlas-plan]: https://github.com/foss-earth/engine/blob/f77da98e85b1a4ae32dd9024b14342817600684f/src/terrain/imagery/imageryAtlasLayout.ts#L10-L14
 [e-gpubudget]: https://github.com/foss-earth/engine/blob/f77da98e85b1a4ae32dd9024b14342817600684f/src/settings/catalogue/loading.ts#L31-L41
-[ui-panel-blur]: https://github.com/foss-earth/ui/blob/6bd0212e76c6b613f2326746162bdfb1d4fca6d4/src/windowing/styles/windowing.css#L82-L92
+[ui-panel-blur]: https://github.com/g-AI-org/3d-ui/blob/6bd0212e76c6b613f2326746162bdfb1d4fca6d4/src/windowing/styles/windowing.css#L82-L92
 [tb-chip-blur]: https://github.com/foss-earth/toolbar/blob/9d292fbe1c2aea1038488a9c523895ca95a3ae32/src/styles/toolbar.css#L138-L145
 [e-camdef]: https://github.com/foss-earth/engine/blob/f77da98e85b1a4ae32dd9024b14342817600684f/src/camera/cameraDefaults.ts#L3
 [e-tiles-29]: https://github.com/foss-earth/engine/blob/f77da98e85b1a4ae32dd9024b14342817600684f/src/babylon/createTilesRuntime.ts#L29

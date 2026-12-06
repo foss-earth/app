@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BabylonRuntime } from "@foss-earth/engine/babylon";
-import { createSettingsRegistry, type SettingsRegistry } from "@foss-earth/ui/settings";
+import { createSettingsRegistry } from "@g-ai/3d-ui/settings";
 import { createLookModel } from "@foss-earth/sphere-image";
 import { SHOW_IMAGE_ANCHORS_ID, VIEWER_PARAMETERS } from "@foss-earth/sphere-image/settings";
 import { imagePoseMatrix, transpose3 } from "@foss-earth/images";
@@ -21,10 +21,10 @@ function fixture() {
     surface: { sample: () => ({ heightMeters: 0 }) },
     captureNavigationSnapshot: () => ({ camera: { fov: 1 }, view: {} }),
     restoreNavigationSnapshot: vi.fn(() => true), requestRender: vi.fn(),
+    configuredVerticalFovRad: () => Math.PI / 3,
   };
   const canvas = document.createElement("canvas");
   const make = () => createEarthSceneWorld(runtime as unknown as BabylonRuntime,
-    { get: () => 60 } as unknown as SettingsRegistry,
     { subscribe: (listener: () => void) => { frameListener = listener; return offFrame; }, wheels: { begins: () => true } as never, minimumOverviewPreparationRadiusMeters: () => 1 },
     canvas, { status: () => ({ phase: "overview" }) as never, isPlacementFrozen: () => false });
   return { make, runtime, offFrame, frame: () => frameListener() };

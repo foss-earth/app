@@ -1,5 +1,5 @@
 import type { WasmTierPreference } from "@foss-earth/engine/browser";
-import type { ParameterSpec } from "@foss-earth/ui/settings";
+import type { ParameterSpec } from "@g-ai/3d-ui/settings";
 
 /** Component execution → Terrain heights → Shared memory; the policy passes it to decode workers in their name. */
 export const TERRAIN_SHARED_HEIGHTS_PARAMETER: ParameterSpec<boolean> = {

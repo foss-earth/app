@@ -1,0 +1,135 @@
+/**
+ * Open tabs in a live share (docs/docs/proposals/live-sharing.md). A guest opens, closes and selects
+ * tabs until each side holds what the host's does. The window overlay commits each change on its next
+ * render, so the guest makes one change at a time and looks again once it has landed. A tab this app
+ * does not have, such as an image the host opened from its own disk, stays out.
+ */
+import type { SideShare, WorkspaceShare } from "./protocol";
+
+export type SideId = "primary" | "secondary";
+const SIDES: readonly SideId[] = ["primary", "secondary"];
+
+export interface WorkspaceSideLike {
+  readonly tabs: readonly string[];
+  readonly activeTab: string | null;
+  readonly contextHidden: readonly string[];
+}
+export interface WorkspaceLike {
+  readonly primary: WorkspaceSideLike;
+  readonly secondary: WorkspaceSideLike;
+}
+
+export interface WorkspacePort {
+  /** Null until the window overlay is up. */
+  snapshot(): WorkspaceLike | null;
+  /** Calls back after each committed change; returns its removal. */
+  subscribe(listener: () => void): () => void;
+  /** Opens the tab on that side, or selects it where it is. */
+  open(tabId: string, side: SideId): void;
+  close(tabId: string): void;
+}
+
+/** The log is part of the screen's layout, not a tab the person chose. */
+const LAYOUT_TABS: ReadonlySet<string> = new Set(["log"]);
+
+export function workspaceShareOf(snapshot: WorkspaceLike): WorkspaceShare {
+  const side = (entry: WorkspaceSideLike): SideShare => ({
+    tabs: entry.tabs.filter(tab => !LAYOUT_TABS.has(tab)),
+    active: entry.activeTab !== null && LAYOUT_TABS.has(entry.activeTab) ? null : entry.activeTab,
+    hidden: [...entry.contextHidden],
+  });
+  return { primary: side(snapshot.primary), secondary: side(snapshot.secondary) };
+}
+
+interface Step { key: string; run(port: WorkspacePort): void }
+
+/** The next change that brings `current` toward `desired`, skipping those already tried. */
+export function nextWorkspaceStep(current: WorkspaceLike, desired: WorkspaceShare, tried: ReadonlySet<string>): Step | null {
+  const sideOf = (tab: string): SideId | null => SIDES.find(side => current[side].tabs.includes(tab)) ?? null;
+  const wanted = new Set(SIDES.flatMap(side => [...desired[side].tabs, ...desired[side].hidden]));
+  const hiddenHere = new Set(SIDES.flatMap(side => current[side].contextHidden));
+  const candidates: Step[] = [];
+  for (const side of SIDES) {
+    for (const tab of current[side].tabs) {
+      if (LAYOUT_TABS.has(tab) || wanted.has(tab)) continue;
+      candidates.push({ key: `close ${tab}`, run: port => port.close(tab) });
+    }
+  }
+  for (const side of SIDES) {
+    for (const tab of desired[side].tabs) {
+      const where = sideOf(tab);
+      // On the other side: close it here so it opens there.
+      if (where && where !== side) candidates.push({ key: `move ${tab} ${side}`, run: port => port.close(tab) });
+      else if (!where && !hiddenHere.has(tab)) candidates.push({ key: `open ${tab} ${side}`, run: port => port.open(tab, side) });
+    }
+  }
+  for (const side of SIDES) {
+    const active = desired[side].active;
+    if (active && current[side].activeTab !== active && current[side].tabs.includes(active)) {
+      candidates.push({ key: `select ${active} ${side}`, run: port => port.open(active, side) });
+    }
+  }
+  return candidates.find(step => !tried.has(step.key)) ?? null;
+}
+
+export interface WorkspaceFollower {
+  follow(share: WorkspaceShare): void;
+  /** The guest's own layout when following began. */
+  own(): WorkspaceShare | null;
+  /** Puts the guest's own layout back, then stops. */
+  restore(): void;
+  dispose(): void;
+}
+
+export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeout(callback: () => void, ms: number): unknown; clearTimeout(handle: unknown): void }): WorkspaceFollower {
+  let desired: WorkspaceShare | null = null;
+  let tried = new Set<string>();
+  let timer: unknown = null;
+  let ownLayout: WorkspaceShare | null = null;
+  let restoring = false;
+  let disposed = false;
+  const schedule = (ms: number): void => {
+    if (disposed) return;
+    if (timer !== null) timers.clearTimeout(timer);
+    timer = timers.setTimeout(step, ms);
+  };
+  function step(): void {
+    timer = null;
+    if (disposed || !desired) return;
+    const current = port.snapshot();
+    if (!current) { schedule(250); return; }
+    ownLayout ??= workspaceShareOf(current);
+    const next = nextWorkspaceStep(current, desired, tried);
+    if (!next) { if (restoring) dispose(); return; }
+    tried.add(next.key);
+    next.run(port);
+    // The overlay's commit calls back sooner; this covers a change that commits nothing.
+    schedule(80);
+  }
+  const off = port.subscribe(() => { if (desired) schedule(0); });
+  function dispose(): void {
+    if (disposed) return;
+    disposed = true;
+    if (timer !== null) timers.clearTimeout(timer);
+    off();
+  }
+  return {
+    follow(share) {
+      if (restoring) return;
+      if (desired && JSON.stringify(desired) === JSON.stringify(share)) return;
+      desired = share;
+      tried = new Set();
+      schedule(0);
+    },
+    own: () => ownLayout,
+    restore() {
+      if (disposed) return;
+      if (!ownLayout) { dispose(); return; }
+      restoring = true;
+      desired = ownLayout;
+      tried = new Set();
+      schedule(0);
+    },
+    dispose,
+  };
+}

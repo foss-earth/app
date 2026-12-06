@@ -13,6 +13,8 @@ export type {
   TerrainNightLighting,
   TerrainNightLightMap,
   TerrainLocalLight,
+  TerrainAerialPerspective,
+  TerrainSurfaceLighting,
 } from "@foss-earth/sky/babylon";
 
 // The compatibility facade uses the geographic-frame vector and Earth runtime mode.

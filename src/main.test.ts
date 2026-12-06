@@ -5,7 +5,7 @@ const boot = vi.hoisted(() => ({
   mount: vi.fn(), ready: vi.fn(), failed: vi.fn(), recoveryPage: vi.fn(() => false),
 }));
 vi.mock("./app/mountGlobeApp", () => ({ mountGlobeApp: boot.mount }));
-vi.mock("@foss-earth/ui/browser", () => ({
+vi.mock("@g-ai/3d-ui/browser", () => ({
   isBrowserRecoveryPage: boot.recoveryPage,
   markBrowserAppReady: boot.ready,
   reportBrowserAppFailure: boot.failed,

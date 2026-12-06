@@ -1,7 +1,7 @@
 /**
  * Startup marks that a measurement reads with `performance.getEntriesByName`
  * (docs/proposals/startup-loading.md, Acceptance). `boot:html` is set by the
- * HTML's first inline script (`browserRecovery` in `@foss-earth/ui/vite`).
+ * HTML's first inline script (`browserRecovery` in `@g-ai/3d-ui/vite`).
  * `boot:globe` is the first frame that draws the globe's ground, and
  * `boot:content` the first that draws what the page is for: a tour's scene on
  * the globe, an aircraft, or for the app alone the opening view with no tile

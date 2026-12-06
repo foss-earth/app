@@ -1,5 +1,5 @@
 import type { SceneController } from "@foss-earth/scenes/browser";
-import { createHelpTooltip, createIconButton } from "@foss-earth/ui/browser";
+import { createHelpTooltip, createIconButton } from "@g-ai/3d-ui/browser";
 import { linkGeometry, type LinkOverrides } from "./linkOverrides";
 import "./link-editor.css";
 

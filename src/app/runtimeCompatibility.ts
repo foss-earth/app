@@ -1,7 +1,7 @@
 /** Deprecated Earth host factory over the released split providers. */
 import type { GlobeRuntimeOptions, BabylonRuntime } from "@foss-earth/engine/babylon";
 import type { RendererMode } from "@foss-earth/renderer";
-import type { SettingsRegistry } from "@foss-earth/ui/settings";
+import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { getAppSettings } from "../settings/appSettings";
 import { createEarthBrowserPolicy } from "./browserPolicy";
 import { createEarthBrowserRuntime } from "./browserRuntime";
