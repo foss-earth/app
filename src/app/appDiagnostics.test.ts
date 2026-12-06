@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { NullEngine, Scene } from "@babylonjs/core";
 import { fakeBrowser } from "./testFixtures/fakeBrowser";
-import { createSessionTrail } from "@g-ai/3d-ui/diagnostics";
+import { createSessionTrail, issueReportAttachment, splitIssueReport } from "@g-ai/3d-ui/diagnostics";
 import type { GameLog, GameLogEntry } from "@g-ai/3d-ui/browser";
 import type { SceneControllerState } from "@foss-earth/scenes/browser";
 import { FOSS_EARTH_PARAMETERS } from "../settings/catalogue";
@@ -102,6 +102,39 @@ describe("the app's diagnostics", () => {
       diagnostics.destroy();
       expect(() => diagnostics.attachRuntime({ ...fakeRuntime().runtime, renderer: { requested: "auto", mode: "webgpu", engine }, scene })).toThrow("disposed");
       expect(engine.onBeginFrameObservable.hasObservers()).toBe(false);
+    } finally { diagnostics.destroy(); scene.dispose(); engine.dispose(); }
+  });
+  it("reports a shader that failed to compile in its own file and in the activity trail, with secrets removed", async () => {
+    const engine = new NullEngine(); const scene = new Scene(engine);
+    class ShaderDevice extends EventTarget {
+      createShaderModule(descriptor: { code: string }) {
+        return { getCompilationInfo: () => Promise.resolve({ messages: descriptor.code.includes("broken")
+          ? [{ type: "error", message: "unknown identifier 'broken' (see https://tiles.test/x?token=private-shader-token)", lineNum: 2, linePos: 3 }] : [] }) };
+      }
+    }
+    const device = new ShaderDevice(); Object.assign(engine, { _device: device });
+    const { diagnostics } = start();
+    try {
+      diagnostics.attachRuntime({ ...fakeRuntime().runtime, renderer: { requested: "auto", mode: "webgpu", engine }, scene, isRendering: () => false });
+      device.createShaderModule({ code: "fn main() {}" });
+      device.createShaderModule({ code: "fn main() {\n  broken;\n}" });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const report = await diagnostics.report();
+      expect(report).toContain("Shader compilation: 1 of 2 shader modules failed to compile");
+      // The bug report redacts the attachment before its viewer and zip; the reader opens this as its own
+      // file, after the GPU line, without cutting its source into other files.
+      const attachment = issueReportAttachment(undefined, { title: "frozen", description: "", report, filename: "report.zip" });
+      expect(attachment).not.toContain("private-shader-token");
+      const bundle = splitIssueReport(attachment);
+      const file = bundle.files.find(entry => entry.name === "shader-compilation.txt");
+      expect(file?.text.split("\n")[0]).toMatch(/^Shader compilation: 1 of 2 shader modules failed to compile/);
+      expect(file?.text).toContain("unknown identifier 'broken'");
+      expect(file?.text).toContain("  broken;");
+      // A heading-like line inside it would have split off a file named for that heading.
+      expect(bundle.files.map(entry => entry.name).filter(name => /^(?:full-source|created-from|around|used-by|compiler|failure-\d|first-lines)/.test(name))).toEqual([]);
+      const steps = diagnostics.trail.steps().map(step => step.text);
+      expect(steps.some(text => text.startsWith("Shader failure 1/") && text.includes("unknown identifier 'broken'"))).toBe(true);
+      expect(steps.join("\n")).not.toContain("private-shader-token");
     } finally { diagnostics.destroy(); scene.dispose(); engine.dispose(); }
   });
   it("records effective setting changes once, leaving secrets and location values out of activity", () => {

@@ -120,6 +120,8 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
   const { trail, log } = diagnostics;
   diagnostics.addState(() => `Startup checkpoint storage: ${capture.status()}`);
   diagnostics.addState(() => health ? `Render health: ${JSON.stringify(health.snapshot())}` : null);
+  // Its own report file: counts, then each failed shader's compiler messages, users and source.
+  diagnostics.addState(() => health ? health.shaderReport() : null);
   trail.step(`Opened ${reportPage(typeof location === "undefined" ? "" : location.href)}`);
   log.print({ text: `${describeAppIdentityBriefly(identity)}.` });
   const onVisibility = () => { const hidden = document.hidden;
@@ -147,6 +149,14 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
           const chunks = text.match(/[\s\S]{1,240}/g) ?? [];
           chunks.forEach((chunk, index) => trail.step(`GPU error ${index + 1}/${chunks.length}: ${chunk}`));
           if (redacted.length > text.length) trail.step("GPU error shortened in activity; full message is in Render health.");
+        },
+        // The compiler's own message for a shader that failed, kept like a GPU error so it survives a reload.
+        onShaderFailure: summary => {
+          const redacted = redactIssueReport(summary, reportSecrets(settings));
+          capture.section("gpu-shader.txt", redacted, true);
+          const chunks = redacted.slice(0, 4096).match(/[\s\S]{1,240}/g) ?? [];
+          chunks.forEach((chunk, index) => trail.step(`Shader failure ${index + 1}/${chunks.length}: ${chunk}`));
+          if (redacted.length > 4096) trail.step("Shader failure shortened in activity; the full text is in Shader compilation.");
         },
       });
       capture.section("renderer.txt", JSON.stringify({ requested: next.renderer.requested, active: next.renderer.mode, driver: driverOf() }), true);
