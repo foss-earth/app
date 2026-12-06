@@ -1,29 +1,35 @@
 /**
- * A live share's two ends (docs/docs/proposals/live-sharing.md). The host sends what it shows: a
+ * A live share's two ends (docs/docs/proposals/live-sharing.html). The host sends what it shows: a
  * full state when it connects and whenever someone joins, then each change. A guest follows it:
  * settings for the session only, the scene and the 360° image, open tabs, and the camera played back
- * smoothly. Both run on ports, so tests drive them without a browser, a globe or a relay.
+ * smoothly. Both run on ports, so tests drive them without a browser, a globe or a network.
  */
 import type { ParameterValue } from "@g-ai/3d-ui/settings";
 import { createShareCipher, type ShareRole } from "./crypto";
 import { toBase64Url } from "./link";
 import { cameraKey, createPlayer, createSampler, interpolateCamera, interpolateLook, lookKey, type Player, type Timers } from "./motion";
+import { connectPeerRoom, type PeerFactory } from "./peerTransport";
 import {
   SHARE_PROTOCOL, createSequenceGuard, decodeEnvelope, encodeEnvelope,
   type CameraSample, type LookSample, type SceneShare, type ShareMessage, type WorkspaceShare,
 } from "./protocol";
 import { diffSettings, type SettingsFollower } from "./settingsMirror";
-import { connectRelay, type RelayOptions } from "./transport";
+import { connectRelay, type RelayConnection, type RelayOptions } from "./transport";
 
 export type Connection = "connecting" | "open" | "waiting" | "closed";
 
 export interface NetworkPorts {
   crypto: Crypto;
-  createSocket: RelayOptions["createSocket"];
+  /** PeerJS factory for direct peer-to-peer WebRTC sharing (default when no relay is configured). */
+  createPeer?: PeerFactory;
+  /** WebSocket factory for an explicit WebSocket relay under Connection. */
+  createSocket?: RelayOptions["createSocket"];
   onWake?: RelayOptions["onWake"];
   timers: Timers;
   /** Milliseconds on a clock that does not jump, the same for every call on this page. */
   now(): number;
+  /** Brief flush window before tearing down an open WebRTC DataChannel on stop/leave. */
+  closeFlushMs?: number;
 }
 
 export interface PeerStatus {
@@ -37,12 +43,13 @@ export interface PeerStatus {
 interface Peer {
   send(body: ShareMessage): void;
   status(): PeerStatus;
-  close(): void;
+  conflict(): boolean;
+  close(immediate?: boolean): void;
 }
 
-/** Seals, sends and opens one end's messages, in order, over the relay. */
+/** Seals, sends and opens one end's messages, in order, over peer-to-peer WebRTC or a WebSocket relay. */
 async function createPeer(options: {
-  key: string; relayUrl: string; role: ShareRole; ports: NetworkPorts;
+  key: string; relayUrl: string | null; role: ShareRole; ports: NetworkPorts;
   receive(body: ShareMessage, from: string, role: ShareRole): void;
   connected(): void;
   changed(): void;
@@ -53,6 +60,7 @@ async function createPeer(options: {
   const guard = createSequenceGuard();
   let sequence = 0;
   let status: PeerStatus = { connection: "connecting", problem: null, others: 0 };
+  let transportConflict = false;
   let opening: Promise<void> = Promise.resolve();
   let sealing: Promise<void> = Promise.resolve();
   let closed = false;
@@ -61,41 +69,72 @@ async function createPeer(options: {
     status = { ...status, ...next };
     options.changed();
   };
-  const relay = connectRelay({
-    url: options.relayUrl,
-    room: cipher.room,
-    createSocket: ports.createSocket,
-    onWake: ports.onWake,
-    timers: ports.timers,
-    events: {
-      open() { update({ connection: "open", problem: null }); if (!closed) options.connected(); },
-      frame(frame) {
-        // Decryption is asynchronous; one at a time keeps the sender's order.
-        opening = opening.then(async () => {
-          const opened = await cipher.open(frame);
-          if (!opened || closed) return;
-          const envelope = decodeEnvelope(opened.plaintext);
-          if (!envelope || envelope.from === id || !guard.accept(envelope)) return;
-          options.receive(envelope.body, envelope.from, opened.role);
-        }).catch(() => {});
-      },
-      peers(count) { update({ others: Math.max(0, count - 1) }); },
-      down(reason) { update({ connection: "waiting", problem: reason, others: 0 }); },
+  const sharedEvents = {
+    open() { update({ connection: "open", problem: null }); if (!closed) options.connected(); },
+    frame(frame: Uint8Array) {
+      // Decryption is asynchronous; one at a time keeps the sender's order.
+      opening = opening.then(async () => {
+        const opened = await cipher.open(frame);
+        if (!opened || closed) return;
+        const envelope = decodeEnvelope(opened.plaintext);
+        if (!envelope || envelope.from === id || !guard.accept(envelope)) return;
+        options.receive(envelope.body, envelope.from, opened.role);
+      }).catch(() => {});
     },
-  });
+    peers(count: number) { update({ others: Math.max(0, count - 1) }); },
+    down(reason: string) { update({ connection: "waiting", problem: reason, others: 0 }); },
+  };
+  let connection: RelayConnection;
+  if (options.relayUrl !== null) {
+    if (!ports.createSocket) throw new Error("This page cannot open a WebSocket relay connection.");
+    connection = connectRelay({
+      url: options.relayUrl,
+      room: cipher.room,
+      createSocket: ports.createSocket,
+      onWake: ports.onWake,
+      timers: ports.timers,
+      events: sharedEvents,
+    });
+  } else {
+    if (!ports.createPeer) throw new Error("This page cannot open a peer-to-peer connection.");
+    connection = connectPeerRoom({
+      role,
+      hostPeerId: cipher.peerId,
+      createPeer: ports.createPeer,
+      onWake: ports.onWake,
+      timers: ports.timers,
+      closeFlushMs: ports.closeFlushMs,
+      events: {
+        ...sharedEvents,
+        conflict(active) {
+          if (closed || transportConflict === active) return;
+          transportConflict = active;
+          options.changed();
+        },
+      },
+    });
+  }
   return {
     send(body) {
       if (closed) return;
       const plaintext = encodeEnvelope({ from: id, n: ++sequence, body });
-      sealing = sealing.then(async () => { relay.send(await cipher.seal(role, plaintext)); }).catch(() => {});
+      sealing = sealing.then(async () => { connection.send(await cipher.seal(role, plaintext)); }).catch(() => {});
     },
     status: () => status,
-    close() {
-      if (closed) return;
+    conflict: () => transportConflict,
+    close(immediate = false) {
+      if (closed) {
+        if (immediate) connection.close(true);
+        return;
+      }
       status = { ...status, connection: "closed", problem: null, others: 0 };
       closed = true;
+      if (immediate) {
+        connection.close(true);
+        return;
+      }
       // What was sealed before closing still goes, such as a host's last "end".
-      void sealing.finally(() => relay.close());
+      void sealing.finally(() => connection.close());
     },
   };
 }
@@ -128,12 +167,12 @@ export interface HostSession {
   /** Sends settings again now, as after the choice about keys changes. */
   refreshSettings(): void;
   /** Tells everyone the share ended and disconnects. */
-  stop(): void;
+  stop(immediate?: boolean): void;
 }
 
 const SETTINGS_COALESCE_MS = 50;
 
-export async function createHostSession(options: { key: string; relayUrl: string; ports: NetworkPorts; host: HostPorts; changed(): void }): Promise<HostSession> {
+export async function createHostSession(options: { key: string; relayUrl: string | null; ports: NetworkPorts; host: HostPorts; changed(): void }): Promise<HostSession> {
   const { ports, host } = options;
   let peer: Peer | null = null;
   let sentSettings: Record<string, ParameterValue> = {};
@@ -215,19 +254,22 @@ export async function createHostSession(options: { key: string; relayUrl: string
   });
 
   return {
-    status: () => ({ ...peer!.status(), conflict: otherHosts.size > 0 }),
+    status: () => ({ ...peer!.status(), conflict: otherHosts.size > 0 || peer!.conflict() }),
     refreshSettings() {
       if (settingsTimer !== null) ports.timers.clearTimeout(settingsTimer);
       sendSettings();
     },
-    stop() {
-      if (stopped) return;
+    stop(immediate = false) {
+      if (stopped) {
+        if (immediate) peer!.close(true);
+        return;
+      }
       if (settingsTimer !== null) ports.timers.clearTimeout(settingsTimer);
       offSettings(); offScene(); offWorkspace(); offFrames();
       cameraSampler.stop(); lookSampler.stop();
-      send({ type: "end" });
+      if (!immediate) send({ type: "end" });
       stopped = true;
-      peer!.close();
+      peer!.close(immediate);
       options.changed();
     },
   };
@@ -268,10 +310,10 @@ export interface GuestStatus extends PeerStatus {
 export interface GuestSession {
   status(): GuestStatus;
   /** Stops following and gives the guest its own settings and tabs back. */
-  leave(): void;
+  leave(immediate?: boolean): void;
 }
 
-export async function createGuestSession(options: { key: string; relayUrl: string; ports: NetworkPorts; guest: GuestPorts; changed(): void }): Promise<GuestSession> {
+export async function createGuestSession(options: { key: string; relayUrl: string | null; ports: NetworkPorts; guest: GuestPorts; changed(): void }): Promise<GuestSession> {
   const { ports, guest } = options;
   let peer: Peer | null = null;
   let host: HostPresence = "unknown";
@@ -350,14 +392,17 @@ export async function createGuestSession(options: { key: string; relayUrl: strin
 
   return {
     status: () => ({ ...peer!.status(), host, incompatible, otherBuild, left }),
-    leave() {
-      if (left) return;
+    leave(immediate = false) {
+      if (left) {
+        if (immediate) peer!.close(true);
+        return;
+      }
       left = true;
       cancelFrame?.();
       cancelFrame = null;
       offScene();
-      peer!.send({ type: "leave" });
-      peer!.close();
+      if (!immediate) peer!.send({ type: "leave" });
+      peer!.close(immediate);
       guest.scene.dispose();
       guest.settings.release();
       guest.workspace.restore();

@@ -1,55 +1,73 @@
-/* The Share tab (src/share/panel.ts). */
+/*
+ * The Share tab (src/share/panel.ts). This sheet comes with the lazy Share feature, so it can load
+ * before or after the app's own: each rule is scoped under the section to win either way.
+ */
 
-.foss-earth-share {
+/*
+ * A status section is a wrapping row whose items centre and whose divs take a whole line. Here it is
+ * one column: in a wrapping column a div's whole line would be the column's height, and centred rows
+ * shrink to their words.
+ */
+.foss-earth-status-section.foss-earth-share {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: 8px;
 }
 
+.foss-earth-status-section.foss-earth-share > div {
+  flex-basis: auto;
+}
+
+/* Hidden whatever else lays the part out, as the rows and the hosting part below. */
 .foss-earth-share [hidden] {
-  display: none;
+  display: none !important;
 }
 
-.foss-earth-share__host {
+.foss-earth-share .foss-earth-share__host {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-/* "[Start sharing] Sharing with 1 person. [?]": the words wrap within the line, so ? still ends it. */
-.foss-earth-share__row {
+/*
+ * "[Start sharing] Sharing with 1 person. [?]": the words wrap within the line, so ? still ends it.
+ * A note elsewhere takes a whole line; this one shares it.
+ */
+.foss-earth-share .foss-earth-share__row {
   align-items: center;
 }
 
-.foss-earth-share__status {
+.foss-earth-share .foss-earth-share__status {
   flex: 1 1 10em;
   min-width: 0;
 }
 
-.foss-earth-share__link {
+.foss-earth-share .foss-earth-share__link {
   flex: 1 1 12em;
   min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
 
-.foss-earth-share__connection > summary {
+.foss-earth-share .foss-earth-share__connection > summary {
   cursor: pointer;
   font-size: 12px;
   opacity: 0.8;
 }
 
-.foss-earth-share__connection[open] {
+.foss-earth-share .foss-earth-share__connection[open] {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.foss-earth-share__field {
+.foss-earth-share .foss-earth-share__field {
   align-items: center;
 }
 
-.foss-earth-share__field > input {
+.foss-earth-share .foss-earth-share__field > input {
   flex: 1 1 12em;
   min-width: 0;
 }

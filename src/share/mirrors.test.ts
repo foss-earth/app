@@ -144,6 +144,30 @@ describe("tabs in a share", () => {
     expect(overlay.snapshot().primary.tabs.filter(tab => tab !== "log").sort()).toEqual(["about", "map"]);
     expect(overlay.snapshot().secondary.tabs).toEqual(["sky"]);
   });
+
+  it("gives the guest's own tabs back after a reload while following, with the Share tab left in front", () => {
+    let kept: WorkspaceShare | null = null;
+    const keep = { load: () => kept, save: (layout: WorkspaceShare | null) => { kept = layout; } };
+    const desired: WorkspaceShare = { primary: { tabs: ["sky"], active: "sky", hidden: [] }, secondary: { tabs: ["share"], active: "share", hidden: [] } };
+    const own = { primary: side(["about"], "about"), secondary: side([], null) };
+    const timers = immediateTimers();
+    const tabs = new Set(["sky", "about", "share"]);
+    const before = fakeOverlay(own, tabs);
+    createWorkspaceFollower(before.port, timers.timers, { keep }).follow(desired);
+    timers.run();
+    expect(kept).toEqual(workspaceShareOf(own));
+    // The page reloads: its overlay comes back with the host's tabs, as it saved them.
+    const after = fakeOverlay(before.snapshot(), tabs);
+    const follower = createWorkspaceFollower(after.port, timers.timers, { keep, stay: "share" });
+    follower.follow(desired);
+    timers.run();
+    expect(follower.own()).toEqual(workspaceShareOf(own));
+    follower.restore();
+    timers.run();
+    expect(after.snapshot().primary).toEqual(side(["about"], "about"));
+    expect(after.snapshot().secondary).toEqual(side(["share"], "share"));
+    expect(kept).toBeNull();
+  });
 });
 
 function fakeScenes(examples: { id: string; url: string }[]) {

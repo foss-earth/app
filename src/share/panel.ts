@@ -1,5 +1,5 @@
 /**
- * The Share tab (docs/docs/proposals/live-sharing.md). Hosting: start and stop, the link to send,
+ * The Share tab (docs/docs/proposals/live-sharing.html). Hosting: start and stop, the link to send,
  * whether API keys go along, and where the link points. Following: what is happening, and Leave.
  */
 import { checkChoice, createChoiceGroup, createHelpTooltip, createIconButton } from "@g-ai/3d-ui/browser";
@@ -40,9 +40,9 @@ export function hostLine(state: ShareState): string {
   if (state.starting) return "Starting…";
   const status = state.host;
   if (!status) return state.error ?? "Show what you see here to someone far away, live.";
+  if (status.conflict) return "Another page is sharing with this link too. Stop one of them.";
   if (status.connection === "waiting") return `Reconnecting. ${status.problem ?? ""}`.trim();
   if (status.connection !== "open") return "Connecting…";
-  if (status.conflict) return "Another page is sharing with this link too. Stop one of them.";
   if (status.others === 0) return "Sharing. Nobody is watching yet.";
   return status.others === 1 ? "Sharing with 1 person." : `Sharing with ${status.others} people.`;
 }
@@ -52,10 +52,13 @@ export function guestLine(state: ShareState): string {
   if (state.starting) return "Joining…";
   const status = state.guest;
   if (!status) return state.error ?? (state.invite ? "You left the share. Your own settings and tabs are back." : "");
-  if (status.connection === "waiting") return `Reconnecting. ${status.problem ?? ""}`.trim();
-  if (status.connection !== "open") return "Connecting…";
   if (status.incompatible) return "The sharer's app is a different version. Ask them to update, then reload.";
   if (status.host === "ended") return "The sharer stopped sharing. This stays as they left it.";
+  if (status.connection === "waiting") {
+    if (status.host === "unknown" && status.problem === "Waiting for the sharer.") return status.problem;
+    return `Reconnecting. ${status.problem ?? ""}`.trim();
+  }
+  if (status.connection !== "open") return "Connecting…";
   if (status.host === "unknown") return "Waiting for the sharer.";
   return status.otherBuild ? "Following the sharer. Their app is a different version, so some things may differ." : "Following the sharer.";
 }
@@ -91,7 +94,7 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
   const hostHelp = help(document, "Explain sharing",
     "Whoever opens the link sees what you see, as it happens: the globe, 360° photographs, scenes, open tabs and settings. Their device draws it, so it stays sharp.",
     "They follow and can't change anything of yours. What they follow is theirs only while they follow.",
-    "The link is the only way in: what is shared is encrypted with a key that is in the link, and the relay passing it along never sees it. Send it only to the people you want to watch.");
+    "The link is the only way in: what is shared is encrypted end to end with a key in the link and sent directly between browsers. Send it only to the people you want to watch.");
   top.append(start, hostStatus, hostHelp.element);
 
   // "[https://…#sharekey=…] [⧉]"
@@ -111,7 +114,7 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
     helpLabel: "Explain sharing API keys",
   });
 
-  // Connection: where the link points, for a page that only this device or network can open.
+  // Connection: where the link points, and an optional WebSocket relay if a firewall blocks WebRTC.
   const connection = document.createElement("details");
   connection.className = "foss-earth-share__connection";
   const summary = document.createElement("summary");
@@ -134,9 +137,9 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
     return { row, input };
   };
   const address = field("Address", "This page's address",
-    "The address the people watching open. Leave it empty to use this page's. When this page is on your own computer, put the public address that reaches it here, such as a tunnel's.");
-  const relay = field("Relay", "The app's own server",
-    "Where the share's encrypted messages pass. Leave it empty to use the server the app comes from. Set it when that server has none, such as a static site.");
+    "The address the people watching open. Leave it empty to use this page's. When this page is on your own computer, open the published site or put a public address here (such as https://foss-earth.github.io/app/).");
+  const relay = field("Relay", "Direct (peer-to-peer)",
+    "Optional WebSocket relay for encrypted share messages. Leave it empty to connect directly peer-to-peer (works on GitHub Pages with no server). Set a relay only if a firewall blocks direct connections.");
   const fresh = actionButton(document, "New link");
   const freshRow = document.createElement("div");
   freshRow.className = "foss-earth-choices foss-earth-share__row";
@@ -202,7 +205,7 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
     where.hidden = text === null;
     if (text !== null && !where.textContent?.startsWith("Copied")) {
       where.textContent = local
-        ? "This address only opens on this computer or network. To share with someone far away, set a public address under Connection."
+        ? "This address only opens on this computer or network. To share with someone far away, open the published site or set a public address under Connection."
         : "Send this link to the people you want to watch.";
     }
     checkChoice(keys, KEYS_NAME, preferences.keys ? "share" : "keep");

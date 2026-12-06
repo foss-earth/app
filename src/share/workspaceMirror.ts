@@ -1,5 +1,5 @@
 /**
- * Open tabs in a live share (docs/docs/proposals/live-sharing.md). A guest opens, closes and selects
+ * Open tabs in a live share (docs/docs/proposals/live-sharing.html). A guest opens, closes and selects
  * tabs until each side holds what the host's does. The window overlay commits each change on its next
  * render, so the guest makes one change at a time and looks again once it has landed. A tab this app
  * does not have, such as an image the host opened from its own disk, stays out.
@@ -81,7 +81,34 @@ export interface WorkspaceFollower {
   dispose(): void;
 }
 
-export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeout(callback: () => void, ms: number): unknown; clearTimeout(handle: unknown): void }): WorkspaceFollower {
+/**
+ * Where a guest keeps its own layout while it follows. The overlay saves the layout it shows, the
+ * host's by then, so a page reloaded meanwhile would otherwise take that for the guest's own.
+ */
+export interface OwnLayoutStore {
+  load(): WorkspaceShare | null;
+  /** Null once the layout is back. */
+  save(layout: WorkspaceShare | null): void;
+}
+
+/** `layout` with `tab` kept on the side it is on now, and in front if it is now. */
+function keeping(layout: WorkspaceShare, current: WorkspaceLike, tab: string): WorkspaceShare {
+  const side = SIDES.find(id => current[id].tabs.includes(tab));
+  if (!side) return layout;
+  const without = (entry: SideShare): SideShare => ({ ...entry, tabs: entry.tabs.filter(other => other !== tab), active: entry.active === tab ? null : entry.active });
+  const next = { primary: without(layout.primary), secondary: without(layout.secondary) };
+  next[side] = { ...next[side], tabs: [...next[side].tabs, tab], active: current[side].activeTab === tab ? tab : next[side].active };
+  return next;
+}
+
+export interface WorkspaceFollowerOptions {
+  keep?: OwnLayoutStore;
+  /** A tab that putting the guest's layout back leaves where it is, as the Share tab, so whoever left sees how to rejoin. */
+  stay?: string;
+}
+
+export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeout(callback: () => void, ms: number): unknown; clearTimeout(handle: unknown): void }, options: WorkspaceFollowerOptions = {}): WorkspaceFollower {
+  const { keep, stay } = options;
   let desired: WorkspaceShare | null = null;
   let tried = new Set<string>();
   let timer: unknown = null;
@@ -98,7 +125,10 @@ export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeou
     if (disposed || !desired) return;
     const current = port.snapshot();
     if (!current) { schedule(250); return; }
-    ownLayout ??= workspaceShareOf(current);
+    if (!ownLayout) {
+      ownLayout = keep?.load() ?? workspaceShareOf(current);
+      keep?.save(ownLayout);
+    }
     const next = nextWorkspaceStep(current, desired, tried);
     if (!next) { if (restoring) dispose(); return; }
     tried.add(next.key);
@@ -124,9 +154,13 @@ export function createWorkspaceFollower(port: WorkspacePort, timers: { setTimeou
     own: () => ownLayout,
     restore() {
       if (disposed) return;
+      // Left before the host's tabs came: what a page before a reload kept is still the guest's.
+      ownLayout ??= keep?.load() ?? null;
+      keep?.save(null);
       if (!ownLayout) { dispose(); return; }
       restoring = true;
-      desired = ownLayout;
+      const current = port.snapshot();
+      desired = stay && current ? keeping(ownLayout, current, stay) : ownLayout;
       tried = new Set();
       schedule(0);
     },

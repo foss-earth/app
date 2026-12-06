@@ -54,12 +54,15 @@ describe("share links", () => {
 });
 
 describe("share encryption", () => {
-  it("opens what the same key sealed, with the sender's role, in a room the key names", async () => {
+  it("opens what the same key sealed, with the sender's role, in a room and peer ID the key names", async () => {
     const key = newShareKey(crypto);
     const host = await createShareCipher(key, crypto), guest = await createShareCipher(key, crypto);
     expect(guest.room).toBe(host.room);
     expect(host.room).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(host.room).not.toContain(key.slice(0, 8));
+    expect(guest.peerId).toBe(host.peerId);
+    expect(host.peerId).toMatch(/^fe-share-[0-9a-f]{32}$/);
+    expect(host.peerId).not.toContain(key.slice(0, 8));
     const frame = await host.seal("host", new TextEncoder().encode("hello"));
     const opened = await guest.open(frame);
     expect(opened?.role).toBe("host");
@@ -73,6 +76,7 @@ describe("share encryption", () => {
     const host = await createShareCipher(key, crypto);
     const stranger = await createShareCipher(newShareKey(crypto), crypto);
     expect(stranger.room).not.toBe(host.room);
+    expect(stranger.peerId).not.toBe(host.peerId);
     const frame = await host.seal("guest", new TextEncoder().encode("join"));
     expect(await stranger.open(frame)).toBeNull();
     const changed = frame.slice(); changed[changed.length - 1]! ^= 1;

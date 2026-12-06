@@ -9,6 +9,8 @@ export const SHARE_RELAY_PARAM = "relay";
 export const SHARE_RELAY_PATH = "/__foss-earth/share";
 /** Set in a tab's session storage while it hosts, so a reload hosts again. */
 export const SHARE_HOSTING_KEY = "foss-earth.share.hosting";
+/** The Share tab's id among the app's tabs (createGlobeApp). */
+export const SHARE_TAB_ID = "host:share";
 const KEY = /^[A-Za-z0-9_-]{43}$/;
 
 export interface ShareInvite {

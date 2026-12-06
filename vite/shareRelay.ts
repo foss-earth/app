@@ -1,5 +1,5 @@
 /**
- * The live-sharing relay (docs/docs/proposals/live-sharing.md): a WebSocket pipe that passes each
+ * The live-sharing relay (docs/docs/proposals/live-sharing.html): a WebSocket pipe that passes each
  * peer's frames to the other peers in its room. Pages seal every frame end to end, so the relay
  * sees a room name derived from the share's key, never the key, and keeps nothing once a room
  * empties. `shareRelay()` serves it from `npm run dev` and `npm run preview`, on the page's own

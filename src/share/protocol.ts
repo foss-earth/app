@@ -1,6 +1,6 @@
 /**
  * What a host and the people watching say to each other, inside sealed frames
- * (docs/docs/proposals/live-sharing.md). The host owns every message but `join` and `leave`.
+ * (docs/docs/proposals/live-sharing.html). The host owns every message but `join` and `leave`.
  * Every message carries its sender's id and a sequence number, so a repeated or late frame is
  * dropped, and the sender's clock, so a guest can play motion back at the pace it was made.
  */
@@ -112,7 +112,7 @@ function isSide(value: unknown): value is SideShare {
   return isRecord(value) && strings(value.tabs) && (value.active === null || typeof value.active === "string") && strings(value.hidden);
 }
 
-function isWorkspaceShare(value: unknown): value is WorkspaceShare {
+export function isWorkspaceShare(value: unknown): value is WorkspaceShare {
   return isRecord(value) && isSide(value.primary) && isSide(value.secondary);
 }
 

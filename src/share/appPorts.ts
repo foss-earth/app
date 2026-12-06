@@ -1,17 +1,19 @@
 /**
- * The app's side of a live share (docs/docs/proposals/live-sharing.md): its globe camera, 360°
+ * The app's side of a live share (docs/docs/proposals/live-sharing.html): its globe camera, 360°
  * viewer, scenes, tabs and settings, as the ports the host and guest sessions run on (session.ts).
  */
 import type { NavigationSnapshot } from "@foss-earth/engine";
 import type { SceneController } from "@foss-earth/scenes/browser";
 import type { LookState } from "@foss-earth/sphere-image";
 import type { ParameterValue, SettingsRegistry } from "@g-ai/3d-ui/settings";
+import { SHARE_TAB_ID } from "./link";
+import { createBrowserPeerFactory } from "./peerTransport";
 import type { CameraSample, LookSample } from "./protocol";
-import { round } from "./protocol";
+import { isWorkspaceShare, round } from "./protocol";
 import { createSceneFollower, sceneShareOf, type SceneTracker } from "./sceneMirror";
 import type { GuestPorts, HostPorts, NetworkPorts } from "./session";
 import { createSettingsFollower, mirroredSettings } from "./settingsMirror";
-import { createWorkspaceFollower, workspaceShareOf, type SideId, type WorkspaceLike, type WorkspacePort } from "./workspaceMirror";
+import { createWorkspaceFollower, workspaceShareOf, type OwnLayoutStore, type SideId, type WorkspaceLike, type WorkspacePort } from "./workspaceMirror";
 
 /** The window tabs, as the app's overlay handle has them. */
 export interface ShareOverlay {
@@ -54,10 +56,16 @@ export interface ShareApp {
 export const SHARE_FORCE_REASON = "Following a live share";
 const GOOGLE_KEY_ID = "map.source.googleKey";
 
+function localStorageOf(window: Window): Storage | null {
+  try { return window.localStorage; } catch { return null; }
+}
+
 export function browserNetwork(window: Window): NetworkPorts {
   return {
     crypto: window.crypto,
+    createPeer: createBrowserPeerFactory(localStorageOf(window)),
     createSocket: url => new (window as Window & typeof globalThis).WebSocket(url),
+    closeFlushMs: 80,
     onWake(callback) {
       const visible = (): void => { if (window.document.visibilityState === "visible") callback(); };
       window.addEventListener("online", callback);
@@ -171,9 +179,29 @@ export function hostPorts(app: ShareApp, policy: () => { keys: boolean }): HostP
   };
 }
 
+/** Session storage: the guest's own tabs while it follows, for a reload meanwhile. */
+export const SHARE_OWN_TABS_KEY = "foss-earth.share.own-tabs";
+
+function ownLayoutStore(window: Window): OwnLayoutStore {
+  return {
+    load() {
+      try {
+        const value: unknown = JSON.parse(window.sessionStorage.getItem(SHARE_OWN_TABS_KEY) ?? "null");
+        return isWorkspaceShare(value) ? value : null;
+      } catch { return null; }
+    },
+    save(layout) {
+      try {
+        if (layout) window.sessionStorage.setItem(SHARE_OWN_TABS_KEY, JSON.stringify(layout));
+        else window.sessionStorage.removeItem(SHARE_OWN_TABS_KEY);
+      } catch { /* Storage is best effort: a reload then keeps the host's tabs. */ }
+    },
+  };
+}
+
 export function guestPorts(app: ShareApp, timers: NetworkPorts["timers"]): GuestPorts & { dispose(): void } {
   const port = workspacePort(app);
-  const workspace = createWorkspaceFollower(port, timers);
+  const workspace = createWorkspaceFollower(port, timers, { keep: ownLayoutStore(app.window), stay: SHARE_TAB_ID });
   const scene = createSceneFollower(app.scenes, app.sceneTracker, app.baseUrl);
   return {
     settings: createSettingsFollower(app.settings, SHARE_FORCE_REASON),

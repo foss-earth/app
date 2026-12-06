@@ -59,7 +59,10 @@ export default defineConfig({
   ssr: { resolve: { conditions: ['source', ...defaultServerConditions] } },
   // build/ holds local scratch such as test browser profiles; changes there are not the app's.
   server: { port: 3600, strictPort: true, watch: { ignored: ['**/build/**'] } },
-  preview: { port: 3600, strictPort: true },
+  // Someone far away watches a live share through a tunnel to the preview (docs/docs/proposals/live-sharing.html),
+  // and a Cloudflare quick tunnel has a new name under trycloudflare.com each time. The dev server stays this
+  // computer's and its network's: it also serves the agent bridge and writes files.
+  preview: { port: 3600, strictPort: true, allowedHosts: ['.trycloudflare.com'] },
   test: {
     setupFiles: ['./src/test/setup.ts'],
     // The real adapter's Babylon imports omit .js; resolve them as the app's

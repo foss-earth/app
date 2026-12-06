@@ -2,8 +2,73 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ParameterValue } from "@g-ai/3d-ui/settings";
 import { newShareKey } from "./link";
+import { SHARE_CHANNEL_LABEL, type PeerDataConnectionLike, type PeerEndpointLike, type PeerFactory } from "./peerTransport";
 import type { CameraSample, LookSample, SceneShare, WorkspaceShare } from "./protocol";
 import { createGuestSession, createHostSession, type GuestPorts, type HostPorts, type NetworkPorts } from "./session";
+
+/** Minimal in-memory PeerJS signaling + DataChannel network for default peer-to-peer sessions. */
+function fakePeerFactory(): PeerFactory {
+  const registry = new Map<string, FakePeer>();
+  let seq = 1;
+  class FakeConn implements PeerDataConnectionLike {
+    open = false;
+    readonly serialization = "raw";
+    readonly dataChannel = { readyState: "connecting" as RTCDataChannelState, bufferedAmount: 0 };
+    remote: FakeConn | null = null;
+    private readonly listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+    constructor(readonly peer: string, readonly label: string) {}
+    on(event: string, listener: (...args: unknown[]) => void) { this.listeners.set(event, [...this.listeners.get(event) ?? [], listener]); return this; }
+    emit(event: string, ...args: unknown[]) { for (const fn of this.listeners.get(event) ?? []) fn(...args); }
+    markOpen() { if (this.open) return; this.open = true; this.dataChannel.readyState = "open"; this.emit("open"); }
+    send(data: Uint8Array<ArrayBuffer>) { if (!this.open || !this.remote?.open) return; const target = this.remote, copy = data.slice(); setImmediate(() => { if (target.open) target.emit("data", copy); }); }
+    close() { if (!this.open && this.dataChannel.readyState === "closed") return; this.open = false; this.dataChannel.readyState = "closed"; const other = this.remote; this.remote = null; this.emit("close"); if (other && other.remote === this) { other.remote = null; other.close(); } }
+  }
+  class FakePeer implements PeerEndpointLike {
+    readonly id: string;
+    open = false;
+    disconnected = false;
+    destroyed = false;
+    private readonly conns = new Set<FakeConn>();
+    private readonly listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+    constructor(requestedId?: string) {
+      this.id = requestedId ?? `anon-${seq++}`;
+      setImmediate(() => {
+        if (this.destroyed) return;
+        if (registry.has(this.id)) { this.emit("error", Object.assign(new Error("taken"), { type: "unavailable-id" })); return; }
+        registry.set(this.id, this);
+        this.open = true;
+        this.emit("open", this.id);
+      });
+    }
+    on(event: string, listener: (...args: unknown[]) => void) { this.listeners.set(event, [...this.listeners.get(event) ?? [], listener]); return this; }
+    removeAllListeners() { this.listeners.clear(); }
+    emit(event: string, ...args: unknown[]) { for (const fn of this.listeners.get(event) ?? []) fn(...args); }
+    connect(targetId: string, options?: { label?: string }) {
+      const local = new FakeConn(targetId, options?.label ?? SHARE_CHANNEL_LABEL);
+      this.conns.add(local);
+      setImmediate(() => {
+        const target = registry.get(targetId);
+        if (!target || target.destroyed) { this.emit("error", Object.assign(new Error("missing"), { type: "peer-unavailable" })); return; }
+        const remote = new FakeConn(this.id, local.label);
+        local.remote = remote; remote.remote = local;
+        target.conns.add(remote);
+        target.emit("connection", remote);
+        setImmediate(() => { local.markOpen(); remote.markOpen(); });
+      });
+      return local;
+    }
+    reconnect() {}
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true; this.open = false; this.disconnected = true;
+      if (registry.get(this.id) === this) registry.delete(this.id);
+      for (const conn of [...this.conns]) conn.close();
+      this.conns.clear();
+      this.emit("close");
+    }
+  }
+  return (id?: string) => new FakePeer(id);
+}
 
 /** Rooms of sockets passing frames to the others in the room, in order, as the relay does. */
 function fakeRelay() {
@@ -54,11 +119,12 @@ function fakeRelay() {
   };
 }
 
-function fakeNetwork(relay: ReturnType<typeof fakeRelay>, clock: { now: number }) {
+function fakeNetwork(relay: ReturnType<typeof fakeRelay>, clock: { now: number }, createPeer?: PeerFactory) {
   const timers = new Map<number, { at: number; callback: () => void }>();
   let next = 1;
   const ports: NetworkPorts = {
     crypto,
+    createPeer,
     createSocket: relay.createSocket,
     timers: {
       setTimeout(callback, ms) { const id = next++; timers.set(id, { at: clock.now + ms, callback }); return id; },
@@ -153,6 +219,41 @@ function fakeGuest() {
 }
 
 describe("a live share", () => {
+  it("runs directly peer-to-peer when relayUrl is null, keeping ended status after host stops", async () => {
+    const clock = { now: 1000 };
+    const relay = fakeRelay();
+    const peerFactory = fakePeerFactory();
+    const network = fakeNetwork(relay, clock, peerFactory);
+    const p2pPorts: NetworkPorts = { ...network.ports, createSocket: undefined, closeFlushMs: 50 };
+    const key = newShareKey(crypto);
+    const host = fakeHost(clock);
+    const hosting = await createHostSession({ key, relayUrl: null, ports: p2pPorts, host: host.ports, changed: () => {} });
+    await vi.waitFor(() => expect(hosting.status().connection).toBe("open"));
+
+    const guest = fakeGuest();
+    const following = await createGuestSession({ key, relayUrl: null, ports: p2pPorts, guest: guest.ports, changed: () => {} });
+    await vi.waitFor(() => expect(following.status().host).toBe("sharing"));
+    expect(hosting.status().others).toBe(1);
+    expect(guest.record.settings[0]).toEqual({ values: { "map.source.basemap": "google", "map.source.googleKey": "host-key" }, options: { complete: true } });
+
+    host.changeSettings({ "map.source.basemap": "osm" });
+    network.advance(60);
+    await vi.waitFor(() => expect(guest.record.settings).toHaveLength(2));
+
+    // A second host with the same key hits unavailable-id and flags conflict after reload grace.
+    const second = fakeHost(clock);
+    const hostB = await createHostSession({ key, relayUrl: null, ports: p2pPorts, host: second.ports, changed: () => {} });
+    await vi.waitFor(() => { network.advance(1600); expect(hostB.status().conflict).toBe(true); });
+    hostB.stop(true);
+
+    // Host stops: "end" flushes before DataChannel teardown, so guest records host === "ended".
+    hosting.stop();
+    await vi.waitFor(() => expect(following.status().host).toBe("ended"));
+    network.advance(60);
+    expect(following.status().host).toBe("ended");
+    following.leave(true);
+  });
+
   it("brings a guest to the host's state, then follows each change and glides with the camera", async () => {
     const clock = { now: 1000 };
     const relay = fakeRelay();

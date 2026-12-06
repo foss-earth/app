@@ -1,9 +1,10 @@
 /**
- * Sealing a share's messages end to end (docs/docs/proposals/live-sharing.md). The link's key
- * derives, with HKDF, both the room name the relay groups peers by and an AES-256-GCM key it never
- * sees. A frame is [format][role][12-byte IV][ciphertext and tag]; the authenticated data binds the
- * format, the sender's role and the room, so a frame cannot be passed off as another role's or
- * replayed into another share.
+ * Sealing a share's messages end to end (docs/docs/proposals/live-sharing.html). The link's key
+ * derives, with HKDF, the room name for a WebSocket relay, the deterministic PeerJS ID for direct
+ * peer-to-peer sharing, and an AES-256-GCM key neither server ever sees. A frame is
+ * [format][role][12-byte IV][ciphertext and tag]; the authenticated data binds the format, the
+ * sender's role and the room, so a frame cannot be passed off as another role's or replayed into
+ * another share.
  */
 import { fromBase64Url, toBase64Url } from "./link";
 
@@ -19,6 +20,8 @@ const SALT = encoder.encode("foss-earth live share 1");
 export interface ShareCipher {
   /** The room name: derived from the key, which it does not reveal. */
   readonly room: string;
+  /** The host's deterministic PeerJS ID: derived from the key, which it does not reveal. */
+  readonly peerId: string;
   seal(role: ShareRole, plaintext: Uint8Array): Promise<Uint8Array<ArrayBuffer>>;
   /** The sender's role and message, or null for a frame this key did not seal. */
   open(frame: Uint8Array): Promise<{ role: ShareRole; plaintext: Uint8Array } | null>;
@@ -31,6 +34,10 @@ function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Fails with a reason a person can act on when the page cannot encrypt, such as over plain http. */
 export async function createShareCipher(key: string, crypto: Crypto): Promise<ShareCipher> {
   const raw = fromBase64Url(key);
@@ -40,11 +47,13 @@ export async function createShareCipher(key: string, crypto: Crypto): Promise<Sh
   const base = await subtle.importKey("raw", raw, "HKDF", false, ["deriveBits", "deriveKey"]);
   const hkdf = (info: string): HkdfParams => ({ name: "HKDF", hash: "SHA-256", salt: SALT, info: encoder.encode(info) });
   const room = toBase64Url(new Uint8Array(await subtle.deriveBits(hkdf("room"), base, 128)));
+  const peerId = `fe-share-${toHex(new Uint8Array(await subtle.deriveBits(hkdf("peer"), base, 128)))}`;
   const aes = await subtle.deriveKey(hkdf("aes-256-gcm"), base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const roomBytes = encoder.encode(`/${room}`);
   const associated = (header: Uint8Array): Uint8Array<ArrayBuffer> => concat(header, roomBytes);
   return {
     room,
+    peerId,
     async seal(role, plaintext) {
       const header = new Uint8Array([FORMAT, ROLE_BYTE[role]]);
       const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));

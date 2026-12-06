@@ -142,6 +142,29 @@ cd ~/gh/foss-earth/app && npm run check:headset -- --url=https://localhost:8660/
 The emulator is not a headset: it checks what the page does with WebXR, not how
 a real device's browser, frame rate or lenses treat it.
 
+### Live sharing
+
+Open the **Share** tab to show what is on this globe live to someone on another
+device. Each device renders the scene natively: the host streams camera and 360°
+look samples, settings, API keys (optional, session-only on the guest), open
+scenes and open tabs over end-to-end AES-256-GCM encrypted WebRTC DataChannels
+(`src/share/peerTransport.ts`, using PeerJS just like 0SFS remote control).
+
+It works directly on static hosting such as GitHub Pages
+(`https://foss-earth.github.io/app/`) with no local server or tunnel: open the
+**Share** tab, click **Start sharing**, and send the generated `#sharekey=...`
+link. Because PeerJS signaling is origin-independent, a host running locally can
+also set **Share → Connection → Address** to `https://foss-earth.github.io/app/`
+and share directly to a guest on GitHub Pages.
+
+For networks whose firewall blocks direct WebRTC, you can either configure TURN
+ICE servers via `VITE_ICE_SERVERS` or `localStorage["foss-earth.share.ice-servers"]`,
+or run the optional WebSocket relay (`node scripts/share-relay.mjs`, also served
+at `/__foss-earth/share` by `npm run dev` and `npm run preview`) and set
+**Share → Connection → Relay**. See
+[Live sharing](https://github.com/foss-earth/docs/blob/main/docs/proposals/live-sharing.html)
+for the protocol, mirror policy and limits.
+
 ### Local source
 
 The app uses every Earth library straight from its checkout. `package.json` links

@@ -1,5 +1,5 @@
 /**
- * Scenes in a live share (docs/docs/proposals/live-sharing.md): which scene the host has open, and
+ * Scenes in a live share (docs/docs/proposals/live-sharing.html): which scene the host has open, and
  * which 360° image it is in. A guest loads the same scene and goes into the same image itself, so
  * each end draws them natively; only how the image is turned is streamed (motion.ts).
  */

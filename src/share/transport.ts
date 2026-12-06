@@ -24,7 +24,7 @@ export interface RelayConnection {
   state(): RelayState;
   /** Tries again now, when waiting. */
   retry(): void;
-  close(): void;
+  close(immediate?: boolean): void;
 }
 
 type SocketLike = Pick<WebSocket, "readyState" | "bufferedAmount" | "binaryType" | "send" | "close" | "addEventListener">;

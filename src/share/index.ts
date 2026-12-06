@@ -1,5 +1,5 @@
 /**
- * Live sharing's place in the app (docs/docs/proposals/live-sharing.md): the Share tab, with the
+ * Live sharing's place in the app (docs/docs/proposals/live-sharing.html): the Share tab, with the
  * rest loaded when the tab is first shown, or at once on a page opened from a share's link or
  * reloaded while it hosted. Kept small: everything else is in feature.ts's chunk.
  */

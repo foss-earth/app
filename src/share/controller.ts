@@ -1,5 +1,5 @@
 /**
- * A page's live share (docs/docs/proposals/live-sharing.md): hosting one, or following one opened
+ * A page's live share (docs/docs/proposals/live-sharing.html): hosting one, or following one opened
  * from its link. The link and the choices about it are remembered on this device, so the same link
  * keeps working; a page reloaded while hosting hosts again, and one opened from a link follows again.
  */
@@ -12,7 +12,7 @@ export interface SharePreferences {
   key: string | null;
   /** The app's address as the people watching open it, when this page's is not one they can reach. */
   address: string;
-  /** Another relay, when the server the app comes from has none. */
+  /** Optional WebSocket relay when a firewall blocks direct peer-to-peer WebRTC; empty for direct P2P. */
   relay: string;
   /** Whether API keys go along. */
   keys: boolean;
@@ -70,7 +70,7 @@ export function readPreferences(storage: Pick<Storage, "getItem"> | null): Share
 }
 
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error);
-const NO_RELAY = "This page cannot reach a share relay securely. Open it over https, or set a relay under Connection.";
+const INVALID_RELAY = "This relay address cannot be reached securely. Use https:// or wss://, or leave Relay empty for a direct connection.";
 
 export function createShareController(app: ShareApp, options: { network?: NetworkPorts } = {}): ShareController {
   const { window } = app;
@@ -117,11 +117,23 @@ export function createShareController(app: ShareApp, options: { network?: Networ
     guestCleanup = null;
   }
 
+  const onPageHide = (): void => {
+    // Tear down the host peer synchronously on reload/close so PeerJS frees its deterministic ID
+    // immediately, while keeping SHARE_HOSTING_KEY in sessionStorage so a reload resumes hosting.
+    // Guests keep their anonymous peer and saved own-tabs intact across reloads.
+    hostSession?.stop(true);
+  };
+  window.addEventListener("pagehide", onPageHide);
+
   async function host(): Promise<void> {
     if (disposed || hostSession || starting) return;
     if (guestSession) { stopFollowing(); showInvite(null); }
-    const relayUrl = relaySocketUrl(preferences.relay.trim() || null, window.location.href);
-    if (!relayUrl) { error = NO_RELAY; emit(); return; }
+    const configuredRelay = preferences.relay.trim();
+    let relayUrl: string | null = null;
+    if (configuredRelay) {
+      relayUrl = relaySocketUrl(configuredRelay, window.location.href);
+      if (!relayUrl) { error = INVALID_RELAY; emit(); return; }
+    }
     if (!preferences.key) { preferences = { ...preferences, key: newShareKey(network.crypto) }; save(); }
     const mine = ++attempt;
     const ports = hostPorts(app, () => ({ keys: preferences.keys }));
@@ -147,8 +159,11 @@ export function createShareController(app: ShareApp, options: { network?: Networ
     if (hostSession) { stopHosting(true); setHosting(false); }
     if (guestSession) stopFollowing();
     invite = next;
-    const relayUrl = relaySocketUrl(next.relay, window.location.href);
-    if (!relayUrl) { error = NO_RELAY; emit(); return; }
+    let relayUrl: string | null = null;
+    if (next.relay) {
+      relayUrl = relaySocketUrl(next.relay, window.location.href);
+      if (!relayUrl) { error = INVALID_RELAY; emit(); return; }
+    }
     showInvite(next);
     const mine = ++attempt;
     const ports = guestPorts(app, network.timers);
@@ -181,7 +196,7 @@ export function createShareController(app: ShareApp, options: { network?: Networ
       preferences = { ...preferences, ...next };
       save();
       if (hostSession && next.keys !== undefined && next.keys !== before.keys) hostSession.refreshSettings();
-      // The page reconnects through the relay the link names.
+      // Reconnect over direct peer-to-peer or the configured relay when Relay changes.
       if (hostSession && next.relay !== undefined && next.relay.trim() !== before.relay.trim()) {
         stopHosting(true);
         void host();
@@ -218,6 +233,7 @@ export function createShareController(app: ShareApp, options: { network?: Networ
     dispose() {
       if (disposed) return;
       disposed = true;
+      window.removeEventListener("pagehide", onPageHide);
       // A page going away ends the share for the people watching; a reload in this tab resumes it.
       stopHosting(true);
       if (guestSession) { guestSession.leave(); guestSession = null; }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The live-sharing relay on its own (docs/docs/proposals/live-sharing.md), for an app served by a
+ * The live-sharing relay on its own (docs/docs/proposals/live-sharing.html), for an app served by a
  * host that has none, such as GitHub Pages. `npm run dev` and `npm run preview` already serve it.
  *
  *   node scripts/share-relay.mjs [--port 3601] [--host 127.0.0.1] [--origin https://example.org]…

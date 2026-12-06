@@ -1,5 +1,5 @@
 /**
- * Motion in a live share (docs/docs/proposals/live-sharing.md). The host sends where the camera is,
+ * Motion in a live share (docs/docs/proposals/live-sharing.html). The host sends where the camera is,
  * on its own frames, at most 30 times a second, and always the place it stops. A guest plays the
  * samples back a little behind real time, between the two that straddle that moment, so the camera
  * glides as the host's did however the samples arrive.

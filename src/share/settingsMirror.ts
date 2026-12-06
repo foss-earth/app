@@ -1,5 +1,5 @@
 /**
- * Settings in a live share (docs/docs/proposals/live-sharing.md). A guest follows every setting that
+ * Settings in a live share (docs/docs/proposals/live-sharing.html). A guest follows every setting that
  * changes what the host sees, by forcing it for the session: nothing is saved on the guest's device,
  * and its own settings come back when it leaves. Settings that fit a device rather than a view stay
  * the guest's own: input, renderer, WebAssembly, loading budgets, defaults derived from the device,
