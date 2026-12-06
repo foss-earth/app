@@ -1,12 +1,12 @@
 import { EARTH_BROWSER_POLICY_PARAMETERS } from "../../app/browserPolicy";
-import { DEFAULT_RASTER_BASE_MAP_ID, isKnownRasterBaseMapId } from "@foss-earth/engine";
+import { currentRasterBaseMapId, DEFAULT_RASTER_BASE_MAP_ID, isKnownRasterBaseMapId } from "@foss-earth/engine";
 import type { UrlAliasResult, LegacyMigration, ParameterSpec, SettingsStorage } from "@g-ai/3d-ui/settings";
 import { THEME_LEGACY_MIGRATION } from "@g-ai/3d-ui/settings";
 import { HUD_BUTTON_VISIBILITY_MIGRATION, PERFORMANCE_HUD_VISIBILITY_MIGRATION } from "@foss-earth/toolbar";
 import {
-  BASEMAP_TAB, CONTROLS_PARAMETERS, CONTROLS_TAB, MAP_AUTO_PARAMETERS, MAP_LOADING_PARAMETERS,
+  BASEMAP_TAB, CONTROLS_PARAMETERS, CONTROLS_TAB, LAYERS_TAB, MAP_AUTO_PARAMETERS, MAP_LOADING_PARAMETERS,
   MAP_SELECTION_PARAMETERS, MAP_TERRAIN_SELECTION_PARAMETERS, MAP_DETAIL_PARAMETERS,
-  MAP_SOURCE_PARAMETERS, OVERVIEW_MAP_PARAMETERS, MAP_TAB, GLOBE_RUNTIME_PARAMETERS, ENGINE_POINT_RESOURCE_PARAMETERS,
+  MAP_SOURCE_PARAMETERS, OCEAN_TAB, OVERVIEW_MAP_PARAMETERS, MAP_TAB, GLOBE_RUNTIME_PARAMETERS, ENGINE_POINT_RESOURCE_PARAMETERS,
   VECTOR_OVERLAY_PARAMETERS,
   MAP_CACHE_PRESENTATION_PARAMETERS, TERRAIN_IMAGE_DECODE_PARAMETERS, WASM_PARAMETERS, createEngineMigrations,
   getGoogleApiKeyFromSearchParams,
@@ -19,7 +19,7 @@ import { createImageResourceParameters, IMAGE_RESOURCE_SECTION_TITLES } from "@f
 import { TILED_CUBEMAP_PARAMETERS, keptGpuDefault } from "@foss-earth/sphere-tiled-cubemap/settings";
 import { PREVIEW_SHEETS_PARAMETERS } from "@foss-earth/preview-sheets/settings";
 import { EARTH_TAB, SKY_PARAMETERS, SKY_SECTION_TITLES, SKY_TAB, TIME_TAB } from "@foss-earth/sky/settings";
-export { BASEMAP_TAB, CONTROLS_TAB, EARTH_TAB, INTERFACE_TAB, MAP_TAB, SPHERE_SETTINGS_TAB, SPHERE_TAB, RENDERER_TAB, SCENES_TAB, SETTINGS_TAB, SKY_TAB, TIME_TAB, PERFORMANCE_HUD_METRICS, TOOLBAR_BUTTONS };
+export { BASEMAP_TAB, CONTROLS_TAB, EARTH_TAB, INTERFACE_TAB, LAYERS_TAB, MAP_TAB, OCEAN_TAB, SPHERE_SETTINGS_TAB, SPHERE_TAB, RENDERER_TAB, SCENES_TAB, SETTINGS_TAB, SKY_TAB, TIME_TAB, PERFORMANCE_HUD_METRICS, TOOLBAR_BUTTONS };
 export { SKY_MODELS, VIEWPOINT_SURFACE_LIGHTING_CHOICE, type SkyModel } from "@foss-earth/sky/settings";
 export { POSITION_ALTITUDE_ID, POSITION_ALTITUDE_UNIT_ID, POSITION_COORDINATE_LABELS_ID, POSITION_SEA_LEVEL_GRID_ID, TOOLBAR_EDIT_PRIORITIES_ID, TOOLBAR_PRIORITIES, toolbarPriorityParameterId } from "./interface";
 export type { AltitudeReference, AltitudeUnit, CoordinateLabels, ToolbarItemId, ToolbarVisibility } from "./interface";
@@ -39,12 +39,21 @@ export const FOSS_EARTH_PARAMETERS: readonly ParameterSpec[] = [
 
 export const FOSS_EARTH_SECTION_TITLES: ReadonlyArray<readonly [string, string, string]> = [
   [BASEMAP_TAB, "source", "Source"],
-  [BASEMAP_TAB, "vector", "Vector overlays"],
   [BASEMAP_TAB, "detail", "Detail"],
   [BASEMAP_TAB, "loading", "Loading and memory"],
   [BASEMAP_TAB, "auto", "Automatic adjustment"],
   [BASEMAP_TAB, "selection", "Imagery selection"],
   [BASEMAP_TAB, "terrain-selection", "Terrain selection"],
+  [OCEAN_TAB, "surface", "Ocean surface"],
+  [LAYERS_TAB, "openfreemap", "OpenFreeMap"],
+  [LAYERS_TAB, "terrain", "Terrain"],
+  [LAYERS_TAB, "usgs", "USGS The National Map"],
+  [LAYERS_TAB, "waymarked", "Waymarked Trails"],
+  [LAYERS_TAB, "openrailwaymap", "OpenRailwayMap"],
+  [LAYERS_TAB, "openseamap", "OpenSeaMap"],
+  [LAYERS_TAB, "opensnowmap", "OpenSnowMap"],
+  [LAYERS_TAB, "faa", "FAA Aeronautical Charts"],
+  [LAYERS_TAB, "weather", "Weather & Reference"],
   [RENDERER_TAB, "main", "Renderer"],
   [RENDERER_TAB, "clipping", "Depth range"],
   [RENDERER_TAB, "experiments", "Experiments"],
@@ -87,7 +96,8 @@ function mapSourceAlias(value: string): string | null {
   const lower = value.trim().toLowerCase();
   if (lower === "google" || lower === "google-3d-tiles") return "google";
   if (lower === "fallback" || lower === "fallback-globe") return DEFAULT_RASTER_BASE_MAP_ID;
-  return isKnownRasterBaseMapId(lower) ? lower : null;
+  const current = currentRasterBaseMapId(lower);
+  return isKnownRasterBaseMapId(current) ? current : null;
 }
 
 /**

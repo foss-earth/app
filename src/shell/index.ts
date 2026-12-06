@@ -15,6 +15,15 @@ export { createBugReportPanel, type BugReportPanelHandle, type BugReportPanelOpt
 export { fitHudBar, type HudBarFitItem } from "@foss-earth/toolbar/browser";
 export type { BuiltFrom, BuiltFromCommit, BuiltFromPart, BuiltFromSource } from "../app/builtFrom";
 export { createMapSourceHud, type MapSourceHudHandle, type MapSourceHudOptions, type MapSourceHudStatus } from "@foss-earth/engine/panels";
+export {
+  createRetiredSourceDialog,
+  createRetiredSourceDismissalStore,
+  RETIRED_SOURCE_DISMISSAL_STORAGE_KEY,
+  type RetiredSourceDialogHandle,
+  type RetiredSourceDialogOptions,
+  type RetiredSourceDismissalStore,
+  type RetiredSourceStorage,
+} from "@foss-earth/engine/panels";
 export { createMapDetailSlider, describeDetailStatus, type MapDetailSliderHandle, type MapDetailSliderOptions } from "@foss-earth/engine/panels";
 export {
   createMapDetailController,
@@ -65,7 +74,7 @@ export { WindowOverlay, type WindowOverlayHandle, type WindowOverlayProps } from
 export { SectionsPanel, type PanelSection } from "@g-ai/3d-ui/react";
 export { MeshInspectorPanel, type MeshInspectorPanelProps } from "@g-ai/3d-ui/react";
 export { ChoiceTrack, HelpTip, IconButton, ParameterSettings, Resettable, type ChoiceTrackChoice, type ChoiceTrackProps, type IconButtonProps, type ResettableProps } from "@g-ai/3d-ui/react";
-export { createMapSourcePanel, type MapSourcePanelHandle, type MapSourcePanelOptions, type MapSourceStatus } from "@foss-earth/engine/panels";
+export { createMapSourcePanel, createOceanPanel, createLayersPanel, type MapSourcePanelHandle, type MapSourcePanelOptions, type MapSourceStatus, type OceanPanelHandle, type OceanPanelOptions, type LayersPanelHandle, type LayersPanelOptions } from "@foss-earth/engine/panels";
 export { createOverviewMap, type OverviewMapHandle, type OverviewMapOptions, type OverviewMapOverlay, type OverviewMapOverlayFrame } from "@foss-earth/engine/panels";
 export { createRendererPanel, getRendererLabel, type RendererPanelHandle, type RendererPanelOptions } from "@foss-earth/renderer/panel";
 export { reportRendererStart } from "../app/rendererAdviceLog";

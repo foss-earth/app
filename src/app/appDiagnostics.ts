@@ -4,6 +4,7 @@ import { startBrowserStartupCheckpoint, browserTrailEnvironment, readBrowserRepo
 import type { RendererSelection } from "@foss-earth/renderer";
 import { observeRendererHealth, type RendererHealthSource } from "@foss-earth/renderer/browser";
 import type { SceneControllerState } from "@foss-earth/scenes/browser";
+import type { RetiredMapSource } from "@foss-earth/engine";
 import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import { readBuiltFrom, type BuiltFromPart } from "./builtFrom";
 import { describeAppIdentity, describeAppIdentityBriefly, type AppIdentity } from "./appIdentity";
@@ -58,6 +59,8 @@ export interface DiagnosedRuntime {
   onDeviceRestored(listener: () => void): () => void;
   scene?: RendererHealthSource["scene"];
   isRendering?(): boolean;
+  status?: { retiredSource?: RetiredMapSource | null };
+  subscribeStatus?(listener: (status: { retiredSource?: RetiredMapSource | null }) => void): () => void;
 }
 
 export interface AppDiagnostics {
@@ -82,6 +85,8 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
   let scene: SceneControllerState | null = null, sceneKey = "", inside: string | null = null;
   let disposed = false;
   let health: ReturnType<typeof observeRendererHealth> | undefined;
+  let unsubscribeStatus: (() => void) | undefined;
+  const retiredSources = new Map<string, RetiredMapSource>();
   const driverOf = (): string | null => {
     try { const info = runtime?.renderer.engine.getInfo?.(); return info ? [info.vendor, info.renderer, info.version].filter(Boolean).join(", ") || null : null; }
     catch { return null; }
@@ -122,6 +127,14 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
   diagnostics.addState(() => health ? `Render health: ${JSON.stringify(health.snapshot())}` : null);
   // Its own report file: counts, then each failed shader's compiler messages, users and source.
   diagnostics.addState(() => health ? health.shaderReport() : null);
+  diagnostics.addState(() => {
+    if (retiredSources.size === 0) return null;
+    const secrets = reportSecrets(settings);
+    const items = [...retiredSources.values()].map(entry => (
+      `${entry.kind} ${entry.sourceLabel} (${entry.sourceId} v${entry.sourceVersion}) on ${entry.host}: ${entry.observedReason} at ${entry.detectedAt} (sentinel: ${redactIssueReport(entry.sentinelUrl, secrets)}; replacement: ${entry.replacementId ?? "none"})`
+    ));
+    return `Retired map sources: ${items.join(" | ")}`;
+  });
   trail.step(`Opened ${reportPage(typeof location === "undefined" ? "" : location.href)}`);
   log.print({ text: `${describeAppIdentityBriefly(identity)}.` });
   const onVisibility = () => { const hidden = document.hidden;
@@ -136,7 +149,27 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
     attachRuntime(next) {
       if (disposed) throw new Error("Diagnostics is disposed.");
       health?.dispose();
+      unsubscribeStatus?.();
+      unsubscribeStatus = undefined;
       runtime = next;
+      const observeRetired = (retired: RetiredMapSource | null | undefined): void => {
+        if (!retired) return;
+        const key = `${retired.kind}:${retired.sourceId}@${retired.sourceVersion}`;
+        const existing = retiredSources.get(key);
+        if (existing && existing.detectedAt === retired.detectedAt && existing.observedReason === retired.observedReason) return;
+        retiredSources.set(key, retired);
+        const secrets = reportSecrets(settings);
+        const summary = redactIssueReport(
+          `Retired ${retired.kind} source ${retired.sourceLabel} (${retired.sourceId} v${retired.sourceVersion}): ${retired.observedReason} on ${retired.host} at ${retired.detectedAt}`,
+          secrets,
+        );
+        trail.step(summary);
+        capture.section("retired-map-source.txt", redactIssueReport(JSON.stringify([...retiredSources.values()], null, 2), secrets), true);
+      };
+      observeRetired(next.status?.retiredSource);
+      if (typeof next.subscribeStatus === "function") {
+        unsubscribeStatus = next.subscribeStatus(status => observeRetired(status.retiredSource));
+      }
       health = observeRendererHealth({ engine: next.renderer.engine, scene: next.scene,
         isRendering: next.isRendering ? () => next.isRendering!() : undefined }, {
         now: () => performance.now(),
@@ -180,6 +213,7 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
       const failures: unknown[] = [];
       for (const stop of [() => capture.destroy(), () => document.removeEventListener("visibilitychange", onVisibility),
         () => health?.dispose(),
+        () => { unsubscribeStatus?.(); unsubscribeStatus = undefined; },
         () => page.removeEventListener("pagehide", onPageHide), () => page.removeEventListener("pageshow", onPageShow), () => diagnostics.destroy()]) {
         try { stop(); } catch (error) { failures.push(error); }
       }

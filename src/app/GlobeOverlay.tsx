@@ -55,6 +55,8 @@ export function GlobeOverlay({ app, overlayApi }: { app: GlobeAppHandle; overlay
     wasmSections={app.wasmSections}
     mapTab={app.mapTab}
     basemapTab={app.basemapTab}
+    layersTab={app.layersTab}
+    oceanTab={app.oceanTab}
     areaTab={app.areaTab}
     rendererTab={app.rendererTab}
     cameraTab={app.cameraTab}

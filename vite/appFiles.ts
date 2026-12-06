@@ -37,17 +37,26 @@ import { deployedIsolation, type IsolationMode } from "./crossOriginIsolation.ts
 export const APP_FILES_WORKER = "foss-earth-sw.js";
 
 /**
- * The hosts of the maps' tiles: elevation, base maps, the overview's chart,
- * Google's 3D tiles and the sky's night lights. The worker answers no request
- * to another host, so where the browser has static routing it sends these
- * straight to the network without waking the worker for each tile
- * (docs/proposals/performance-limits.md, L26). appFiles.test.ts checks them
- * against the engine's sources.
+ * The hosts of the maps' tiles: elevation, base maps, raster overlays, vector
+ * tiles, the overview's chart, Google's 3D tiles and the sky's night lights.
+ * The worker answers no request to another host, so where the browser has
+ * static routing it sends these straight to the network without waking the
+ * worker for each tile (docs/proposals/performance-limits.md, L26).
+ * appFiles.test.ts checks them against the engine's sources.
  */
 export const MAP_TILE_HOSTS: readonly string[] = [
   "tiles.mapterhorn.com", "s3.amazonaws.com",
-  "basemap.nationalmap.gov", "tile.openstreetmap.org", "basemaps.cartocdn.com", "tile.opentopomap.org",
-  "tiles.arcgis.com", "tile.googleapis.com", "gibs.earthdata.nasa.gov",
+  "basemap.nationalmap.gov", "tiles.maps.eox.at", "gibs.earthdata.nasa.gov",
+  "tile.openstreetmap.org", "tile.opentopomap.org",
+  "a.tile-cyclosm.openstreetmap.fr", "a.tile.openstreetmap.fr",
+  "tile.openstreetmap.de", "tile.openmaps.fr", "basemaps.cartocdn.com",
+  "tiles.openfreemap.org", "tiles.versatiles.org", "tiles.openstreetmap.us",
+  "wmts.geo.admin.ch", "data.geopf.fr", "www.ign.es", "mapsneu.wien.gv.at",
+  "service.pdok.nl", "cache.kartverket.no", "cyberjapandata.gsi.go.jp",
+  "services.ga.gov.au", "mapy.geoportal.gov.pl",
+  "tile.waymarkedtrails.org", "tiles.openrailwaymap.org", "tiles.openseamap.org",
+  "tiles.opensnowmap.org", "tiles.arcgis.com", "mesonet.agron.iastate.edu",
+  "tile.googleapis.com",
 ];
 
 /** Earth explicitly retains its original current-only activation policy. */

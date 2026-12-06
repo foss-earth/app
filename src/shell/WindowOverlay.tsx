@@ -17,9 +17,9 @@ import { GAME_LOG_SIZE_EVENT, type GameLogSizeChange } from "@g-ai/3d-ui/browser
 import type { ViewerTabs as SphereTabs, ViewerTabsSnapshot as SphereTabsSnapshot } from "@foss-earth/sphere-image/panels";
 
 type SectionTabId = "controls" | "interface" | "settings" | "wasm";
-type ElementTabId = "map" | "basemap" | "area" | "renderer" | "camera" | "earth" | "sky" | "time" | "scenes" | "vr" | "about" | "bug-report" | "test-feedback" | "account" | "browser-data" | "panorama" | "panorama-settings";
+type ElementTabId = "map" | "basemap" | "layers" | "ocean" | "area" | "renderer" | "camera" | "earth" | "sky" | "time" | "scenes" | "vr" | "about" | "bug-report" | "test-feedback" | "account" | "browser-data" | "panorama" | "panorama-settings";
 type BuiltInTabId = "location" | SectionTabId | ElementTabId;
-const HIDDEN_IN_SPHERE: ReadonlySet<string> = new Set(["basemap", "area", "earth", "sky", "time"]);
+const HIDDEN_IN_SPHERE: ReadonlySet<string> = new Set(["basemap", "layers", "ocean", "area", "earth", "sky", "time"]);
 const SPHERE_ONLY: ReadonlySet<string> = new Set(["panorama", "panorama-settings"]);
 /** On the map, editing a photograph shows its tab and keeps 360 image settings hidden. */
 const SPHERE_SETTINGS_ONLY: ReadonlySet<string> = new Set(["panorama-settings"]);
@@ -130,6 +130,10 @@ export interface WindowOverlayProps<TabId extends string = never> {
   mapTab?: HTMLElement;
   /** Adds the Basemap tab showing this element, from `createMapSourcePanel`. */
   basemapTab?: HTMLElement;
+  /** Adds the Layers tab showing this element, from `createLayersPanel`. */
+  layersTab?: HTMLElement;
+  /** Adds the Ocean tab showing this element, from `createOceanPanel`. */
+  oceanTab?: HTMLElement;
   /** Adds the Select area tab showing this element, from `createEarthAreaPanel`. */
   areaTab?: HTMLElement;
   /** Adds the shared Renderer tab showing this element, from `createRendererPanel`. */
@@ -191,7 +195,7 @@ export function WindowOverlay<TabId extends string = never>({
   getViewState, setViewState, additionalTabs = [], renderAdditionalTab, renderJoinedTabs,
   searchEntries = [],
   controlsSections, interfaceSections, interfaceLead, settingsSections, wasmSections, locationSearchSection,
-  mapTab, basemapTab, areaTab, rendererTab, cameraTab, earthTab, skyTab, timeTab, scenesTab, headsetTab, aboutTab, bugReportTab, testFeedbackTab, accountTab, browserDataTab,
+  mapTab, basemapTab, layersTab, oceanTab, areaTab, rendererTab, cameraTab, earthTab, skyTab, timeTab, scenesTab, headsetTab, aboutTab, bugReportTab, testFeedbackTab, accountTab, browserDataTab,
   onBugReportShow, sphereTabs, locationSearchProvider, onDeviceLocation,
   enableAirportPresets = false, locationContribution, locationHostDataCodec,
   locationDraft, observeLocation, settings: suppliedSettings, storage: suppliedStorage,
@@ -282,7 +286,7 @@ export function WindowOverlay<TabId extends string = never>({
   };
   const elementTabs: Partial<Record<ElementTabId, HTMLElement>> = {
     ...(mapTab ? { map: mapTab } : {}),
-    ...(basemapTab ? { basemap: basemapTab } : {}), ...(areaTab ? { area: areaTab } : {}), ...(rendererTab ? { renderer: rendererTab } : {}),
+    ...(basemapTab ? { basemap: basemapTab } : {}), ...(layersTab ? { layers: layersTab } : {}), ...(oceanTab ? { ocean: oceanTab } : {}), ...(areaTab ? { area: areaTab } : {}), ...(rendererTab ? { renderer: rendererTab } : {}),
     ...(cameraTab ? { camera: cameraTab } : {}), ...(earthTab ? { earth: earthTab } : {}), ...(skyTab ? { sky: skyTab } : {}), ...(timeTab ? { time: timeTab } : {}),
     ...(scenesTab ? { scenes: scenesTab } : {}), ...(headsetTab ? { vr: headsetTab } : {}), ...(aboutTab ? { about: aboutTab } : {}),
     ...(bugReportTab ? { "bug-report": bugReportTab } : {}),
@@ -300,6 +304,8 @@ export function WindowOverlay<TabId extends string = never>({
   const elementLabels: Record<ElementTabId, string> = {
     map: "Map",
     basemap: "Basemap",
+    layers: "Layers",
+    ocean: "Ocean",
     area: "Select area",
     renderer: "Renderer",
     camera: "Camera",

@@ -260,14 +260,14 @@ beforeEach(() => {
     onDeviceRestored: () => () => {},
     status: {
       mode: "raster-basemap",
-      message: "USGS Imagery Topo raster basemap active.",
+      message: "USGS Imagery raster basemap active.",
       googleApiKeyProvided: false,
       rasterBaseMap: {
-        id: "usgs-imagery-topo",
-        label: "USGS Imagery Topo",
+        id: "usgs-imagery",
+        label: "USGS Imagery",
         provider: "USGS The National Map",
         protocol: "arcgis-tile",
-        urlTemplate: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}",
+        urlTemplate: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
         attribution: "USGS The National Map",
         attributionUrl: "https://www.usgs.gov/information-policies-and-instructions/acknowledging-or-crediting-usgs",
       },
@@ -405,7 +405,7 @@ describe("createGlobeApp smoke behavior", () => {
       expect.any(HTMLCanvasElement),
       expect.objectContaining({ googleApiKey: null }),
     );
-    expect(root.querySelector(".map-source-hud .map-source-label")?.textContent).toBe("USGS Imagery Topo");
+    expect(root.querySelector(".map-source-hud .map-source-label")?.textContent).toBe("USGS Imagery");
     const inputModeControl = root.querySelector<HTMLElement>("#inputModeButton")?.closest<HTMLElement>(".input-mode-control");
     expect(inputModeControl).not.toBeNull();
     expect([
@@ -604,7 +604,7 @@ describe("createGlobeApp smoke behavior", () => {
     document.body.append(app.basemapTab);
     const checked = (name: string) => app.basemapTab.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value;
 
-    expect(checked("foss-earth-map-source")).toBe("usgs-imagery-topo");
+    expect(checked("foss-earth-map-source")).toBe("usgs-imagery");
     expect(app.basemapTab.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Elevation"]')!.hidden).toBe(false);
     // Detail has its one home in the Map tab, beside the basemap choice.
     expect(app.basemapTab.querySelectorAll('[aria-label="Detail"]')).toHaveLength(1);
@@ -792,7 +792,7 @@ describe("createGlobeApp smoke behavior", () => {
     onStatusChange({ ...ready, mode: "fallback", message: "Fallback mode active.", googleApiKeyProvided: true });
     expect(logged()).not.toContain("Fallback mode active");
     onStatusChange({ ...ready, lastError: "HTTP 503 (https://tile.example/1/2/3.png)" });
-    expect(logged()).toContain("USGS Imagery Topo is active, but some tiles failed to load: HTTP 503");
+    expect(logged()).toContain("USGS Imagery is active, but some tiles failed to load: HTTP 503");
     onStatusChange({ ...ready, lastError: null });
     expect(logged()).not.toContain("some tiles failed to load");
     // Without a 2D basemap, fallback mode is the map there is.
@@ -1201,6 +1201,97 @@ describe("createGlobeApp smoke behavior", () => {
 
     expect(mockState.registryAddLayer).toHaveBeenCalledWith(layer);
     expect(mockState.registryRemoveLayer).toHaveBeenCalledWith("smoke-layer");
+  });
+
+  it("shows an accessible retired-source popup and switches to the replacement on click", async () => {
+    const { root } = await createAppUnderTest();
+    const runtimeCall = mockState.createEarthBrowserRuntime.mock.calls.at(-1);
+    const onStatusChange = runtimeCall?.[1]?.onStatusChange as ((status: unknown) => void) | undefined;
+    const browserResult = await mockState.createEarthBrowserRuntime.mock.results.at(-1)?.value;
+    expect(onStatusChange).toBeTypeOf("function");
+
+    const retired = {
+      kind: "basemap" as const,
+      sourceId: "usgs-imagery-topo",
+      sourceLabel: "USGS Imagery Topo",
+      sourceVersion: "1",
+      host: "basemap.nationalmap.gov",
+      sentinelUrl: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer?f=json",
+      observedStatus: 404,
+      observedReason: "HTTP 404 (Service USGSImageryTopo/MapServer not found)",
+      detectedAt: "2026-12-06T00:00:00.000Z",
+      replacementId: "usgs-imagery",
+      replacementLabel: "USGS Imagery",
+    };
+
+    const triggerButton = root.querySelector<HTMLButtonElement>("#northButton")!;
+    triggerButton.focus();
+
+    onStatusChange?.({
+      ...browserResult.runtime.status,
+      retiredSource: retired,
+    });
+
+    const dialog = root.querySelector<HTMLElement>(".retired-source-modal");
+    expect(dialog).not.toBeNull();
+    expect(dialog?.hidden).toBe(false);
+    expect(dialog?.getAttribute("role")).toBe("dialog");
+    expect(dialog?.getAttribute("aria-modal")).toBe("true");
+    expect(dialog?.textContent).toContain("USGS Imagery Topo");
+    expect(dialog?.textContent).toContain("HTTP 404");
+    expect(dialog?.textContent).toContain("basemap.nationalmap.gov");
+    expect(dialog?.textContent).toContain("2026-12-06T00:00:00.000Z");
+
+    const switchBtn = dialog?.querySelector<HTMLButtonElement>(".retired-source-modal__switch");
+    expect(switchBtn?.textContent).toContain("Switch to USGS Imagery");
+    expect(document.activeElement).toBe(switchBtn);
+
+    switchBtn?.click();
+
+    expect(browserResult.runtime.setMapSource).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "usgs-imagery" }),
+    );
+    expect(dialog?.hidden).toBe(true);
+    expect(document.activeElement).toBe(triggerButton);
+  });
+
+  it("remembers retired-source dismissal across reloads until the user picks the source again", async () => {
+    const retired = {
+      kind: "basemap" as const,
+      sourceId: "usgs-imagery-topo",
+      sourceLabel: "USGS Imagery Topo",
+      sourceVersion: "1",
+      host: "basemap.nationalmap.gov",
+      sentinelUrl: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer?f=json",
+      observedStatus: 404,
+      observedReason: "HTTP 404",
+      detectedAt: "2026-12-06T00:00:00.000Z",
+      replacementId: "usgs-imagery",
+      replacementLabel: "USGS Imagery",
+    };
+
+    const first = await createAppUnderTest();
+    const firstOnStatus = mockState.createEarthBrowserRuntime.mock.calls.at(-1)?.[1]?.onStatusChange as (s: unknown) => void;
+    const firstRuntime = (await mockState.createEarthBrowserRuntime.mock.results.at(-1)!.value).runtime;
+    firstOnStatus({ ...firstRuntime.status, retiredSource: retired });
+
+    const firstDialog = first.root.querySelector<HTMLElement>(".retired-source-modal")!;
+    expect(firstDialog.hidden).toBe(false);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(firstDialog.hidden).toBe(true);
+    first.app.destroy();
+
+    // Reload: dismissed source should not reopen.
+    const second = await createAppUnderTest();
+    const secondOnStatus = mockState.createEarthBrowserRuntime.mock.calls.at(-1)?.[1]?.onStatusChange as (s: unknown) => void;
+    const secondRuntime = (await mockState.createEarthBrowserRuntime.mock.results.at(-1)!.value).runtime;
+    secondOnStatus({ ...secondRuntime.status, retiredSource: retired });
+    const secondDialog = second.root.querySelector<HTMLElement>(".retired-source-modal")!;
+    expect(secondDialog.hidden).toBe(true);
+
+    // Different version of the same source should show again.
+    secondOnStatus({ ...secondRuntime.status, retiredSource: { ...retired, sourceVersion: "2" } });
+    expect(secondDialog.hidden).toBe(false);
   });
 
   it("tears down observers, feature handles, runtime, and DOM", async () => {

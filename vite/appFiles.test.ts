@@ -3,7 +3,7 @@ import { BUILD_STAMP_META, buildStampOf } from "../src/app/buildStamp";
 import { APP_FILES_WORKER, APP_SOURCE_META, appFiles, appFilesWorker, buildStamp, FOSS_EARTH_SOURCE_META, fossEarthSource, MAP_TILE_HOSTS } from "./appFiles";
 import type { IsolationMode } from "./crossOriginIsolation";
 import { APP_ISOLATION_PREPARE } from "@g-ai/3d-ui/vite";
-import { RASTER_BASE_MAP_SOURCES, TERRAIN_SOURCES } from "@foss-earth/engine";
+import { RASTER_BASE_MAP_SOURCES, RASTER_OVERLAY_SOURCES, TERRAIN_SOURCES } from "@foss-earth/engine";
 
 const ORIGIN = "https://tour.test";
 const SCRIPT = "assets/twinCities-SkvAwjjw.js";
@@ -262,11 +262,20 @@ describe("the appFiles Vite plugin", () => {
   });
 
   it("names every host the engine's maps fetch tiles from, and only map hosts", () => {
-    const templates = [...TERRAIN_SOURCES.map(source => source.urlTemplate),
-      ...RASTER_BASE_MAP_SOURCES.flatMap(source => [source.urlTemplate, ...(source.variants ?? []).map(variant => variant.urlTemplate)])];
+    const templates = [
+      ...TERRAIN_SOURCES.map(source => source.urlTemplate),
+      ...RASTER_BASE_MAP_SOURCES.flatMap(source => [source.urlTemplate, ...(source.variants ?? []).map(variant => variant.urlTemplate)]),
+      ...RASTER_OVERLAY_SOURCES.map(source => source.urlTemplate),
+    ];
     const engineHosts = new Set(templates.map(template => new URL(template).hostname));
-    // Google's 3D tiles, the overview's aeronautical chart and the sky's night lights are not in those lists.
-    const others = ["tile.googleapis.com", "tiles.arcgis.com", "gibs.earthdata.nasa.gov"];
+    // Google's 3D tiles, vector tile hosts not in raster lists, the overview's chart and the sky's night lights.
+    const others = [
+      "tile.googleapis.com",
+      "tiles.arcgis.com",
+      "gibs.earthdata.nasa.gov",
+      "tiles.versatiles.org",
+      "tiles.openstreetmap.us",
+    ];
     expect(new Set(MAP_TILE_HOSTS)).toEqual(new Set([...engineHosts, ...others]));
     expect(new Set(MAP_TILE_HOSTS).size).toBe(MAP_TILE_HOSTS.length);
     expect(appFilesWorker(BUNDLE).manifest.networkHosts).toEqual(MAP_TILE_HOSTS);

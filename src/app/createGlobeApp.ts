@@ -25,7 +25,7 @@ import { createEarthUiHost } from "./uiHost";
 import { attachBootLog, bootStep, createGameLog, type GameLogLine, type GameLogTone } from "@g-ai/3d-ui/browser";
 import { applyRendererChoice, paniniDrawnProjection } from "@foss-earth/renderer/babylon";
 import { paniniSourceToOutputNdc } from "@foss-earth/renderer";
-import { RASTER_BASE_MAP_SOURCES, type RasterBaseMapSource } from "@foss-earth/engine";
+import { RASTER_BASE_MAP_SOURCES, resolveRasterBaseMapSource, resolveTerrainSource, type RasterBaseMapSource } from "@foss-earth/engine";
 import {
   resolveMapRuntimeConfig,
   setMapSourcePreference,
@@ -78,7 +78,7 @@ import { createHelpModal, type HelpModalHandle } from "@foss-earth/toolbar/brows
 import { HUD_BUTTON_IDS, hudButtonParameterId, type HudButtonId } from "@foss-earth/toolbar";
 import type { PanelSection } from "@g-ai/3d-ui/react";
 import type { WindowOverlayHandle } from "../shell/WindowOverlay";
-import { createMapSourcePanel, createOverviewMap } from "@foss-earth/engine/panels";
+import { createLayersPanel, createMapSourcePanel, createOceanPanel, createOverviewMap, createRetiredSourceDialog } from "@foss-earth/engine/panels";
 import { createMapDetailController, type MapDetailController } from "@foss-earth/engine/settings";
 import { connectMapDetailRuntime } from "@foss-earth/engine/settings";
 import { createRendererPanel, getRendererLabel } from "@foss-earth/renderer/panel";
@@ -201,6 +201,8 @@ export interface GlobeAppHandle extends GlobeHandle {
   mapTab: HTMLElement;
   /** The basemap and elevation choice, for the host's Basemap tab. */
   basemapTab: HTMLElement;
+  layersTab: HTMLElement;
+  oceanTab: HTMLElement;
   /** Corners and an optional height for areas of the earth, for the host's Select area tab. */
   areaTab: HTMLElement;
   /** The areas drawn on the earth and edited in Select area. */
@@ -311,6 +313,35 @@ function readVisiblePerformanceMetrics(): Set<PerformanceMetricId> {
 function readHudPreference(id: string): { wanted: boolean; pinned: boolean } {
   const mode = getAppSettings().get(id);
   return { wanted: mode === "on" || mode === "auto", pinned: mode === "on" };
+}
+
+/**
+ * Dev-only test source pointed at the retired USGS Imagery Topo service so
+ * local testing can exercise real HTTP 404 tiles + ArcGIS sentinel probing
+ * without re-adding the retired service to the public catalog.
+ */
+const DEV_RETIRED_USGS_IMAGERY_TOPO_SOURCE: RasterBaseMapSource = {
+  id: "usgs-imagery-topo",
+  label: "USGS Imagery Topo (retired test)",
+  provider: "U.S. Geological Survey",
+  protocol: "arcgis-tile",
+  urlTemplate: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}",
+  attribution: "Imagery courtesy of the U.S. Geological Survey",
+  attributionUrl: "https://apps.nationalmap.gov/services/",
+  kind: "cartographic",
+  version: "retired-test-1",
+  minZoom: 0,
+  maxZoom: 16,
+  oceanColor: [0.06, 0.13, 0.24],
+};
+
+function resolveDevRetiredTestBaseMap(): RasterBaseMapSource | null {
+  if (!import.meta.env.DEV || typeof window === "undefined") return null;
+  const requested = new URLSearchParams(window.location.search).get("testRetiredSource")?.trim().toLowerCase();
+  if (requested === "usgs-imagery-topo" || requested === "1" || requested === "true") {
+    return DEV_RETIRED_USGS_IMAGERY_TOPO_SOURCE;
+  }
+  return null;
 }
 
 function getFallbackNoticeMessage(status: BabylonRuntime["status"]): string {
@@ -591,13 +622,14 @@ export async function createGlobeApp(
 
   let prepareSceneFrame: ((frame: GlobeFramePreparation) => void) | null = null;
   const browserPolicy = createEarthBrowserPolicy(settings);
+  const devRetiredTestBaseMap = resolveDevRetiredTestBaseMap();
   const browser = await createEarthBrowserRuntime(canvas, {
     ...browserPolicy,
     framePreparation: { prepare: frame => prepareSceneFrame?.(frame) },
     googleApiKey: mapConfig.googleApiKey,
     googleCredential: explicitGoogleKey ? null : account.hosted,
-    preferGoogleTiles: mapConfig.preferGoogleTiles,
-    rasterBaseMap: mapConfig.rasterBaseMap,
+    preferGoogleTiles: devRetiredTestBaseMap ? false : mapConfig.preferGoogleTiles,
+    rasterBaseMap: devRetiredTestBaseMap ?? mapConfig.rasterBaseMap,
     terrainSource: mapConfig.terrainSource,
     oceanDataBaseUrl: options.oceanDataBaseUrl,
     rasterImagery: mapConfig.rasterImagery,
@@ -704,6 +736,43 @@ export async function createGlobeApp(
   cleanup.push(() => { if (!options.mapDetail) mapDetail.dispose(); });
   const disconnectMapDetail = connectMapDetailRuntime(mapDetail, runtime);
   cleanup.push(disconnectMapDetail);
+  const globeShell = rootElement.querySelector<HTMLElement>(".globe-shell") ?? rootElement;
+  const retiredSourceDialog = createRetiredSourceDialog(globeShell, {
+    document,
+    onSwitch: (retired) => {
+      const replacementId = retired.replacementId;
+      if (!replacementId) return;
+      if (retired.kind === "basemap") {
+        setMapSourcePreference(replacementId, settings);
+        runtime.setMapSource(resolveRasterBaseMapSource(replacementId));
+      } else if (retired.kind === "elevation") {
+        setTerrainSourcePreference(replacementId, settings);
+        runtime.setTerrainSource(resolveTerrainSource(replacementId));
+      } else {
+        if (settings.has("vector.provider")) settings.set("vector.provider", replacementId);
+        runtime.setVectorProvider?.(replacementId);
+      }
+      gameLog.print({
+        text: `Switched ${retired.kind} from ${retired.sourceLabel} to ${retired.replacementLabel ?? replacementId}.`,
+        tone: "info",
+      });
+    },
+  });
+  cleanup.push(() => retiredSourceDialog.destroy());
+  cleanup.push(settings.subscribe((changed) => {
+    if (changed.has("map.source.basemap")) {
+      const next = settings.get("map.source.basemap");
+      if (typeof next === "string" && next !== "google") retiredSourceDialog.clearDismissal("basemap", next);
+    }
+    if (changed.has("map.source.terrain")) {
+      const next = settings.get("map.source.terrain");
+      if (typeof next === "string") retiredSourceDialog.clearDismissal("elevation", next);
+    }
+    if (changed.has("vector.provider") || changed.has("map.vector.provider")) {
+      const next = settings.has("map.vector.provider") ? settings.get("map.vector.provider") : settings.get("vector.provider");
+      if (typeof next === "string") retiredSourceDialog.clearDismissal("vector", next);
+    }
+  }));
   const mapPanel = createMapSourcePanel({
     document, InputElement: HTMLInputElement, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage,
     cache: { inspect: browser.cache.inspect, clear: browser.cache.clear, nowMs: () => performance.now(), refreshIntervalMs: () => settings.get<number>("map.cache.inspectInterval"), rowLimit: () => settings.get<number>("map.cache.rowsShown") },
@@ -713,12 +782,22 @@ export async function createGlobeApp(
     terrainSources: TERRAIN_SOURCES,
     settings,
     // The runtime follows map.source.*: saving the choice switches the map.
-    onMapSourceChange: (selected) => setMapSourcePreference(selected, settings),
-    onTerrainSourceChange: (selected) => setTerrainSourcePreference(selected, settings),
+    onMapSourceChange: (selected) => {
+      if (selected !== "google") retiredSourceDialog.clearDismissal("basemap", selected);
+      setMapSourcePreference(selected, settings);
+    },
+    onTerrainSourceChange: (selected) => {
+      retiredSourceDialog.clearDismissal("elevation", selected);
+      setTerrainSourcePreference(selected, settings);
+    },
   });
 
   // The map source sits at the bar's right end: the basemap's name and credit
   cleanup.push(() => mapPanel.destroy());
+  const layersPanel = createLayersPanel({ document, settings });
+  cleanup.push(() => layersPanel.destroy());
+  const oceanPanel = createOceanPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, settings });
+  cleanup.push(() => oceanPanel.destroy());
   const overviewMap = createOverviewMap({
     document, sources: RASTER_BASE_MAP_SOURCES, settings,
     basemap: () => ({ mode: runtime.status.mode, source: runtime.status.mode === "raster-basemap" ? runtime.status.rasterBaseMap : null }),
@@ -774,6 +853,7 @@ export async function createGlobeApp(
   onMapStatus = (status) => {
     mapPanel.update(status);
     mapSourceHud?.update(status);
+    retiredSourceDialog.update(status.retiredSource ?? null);
   };
   cleanup.push(() => { onMapStatus = null; mapSourceHud?.destroy(); });
   applyRuntimeStatus(runtime.status);
@@ -1650,6 +1730,8 @@ export async function createGlobeApp(
     onBugReportShow: () => bugReportPanel.show(),
     mapTab: overviewMap.element,
     basemapTab: mapPanel.element,
+    layersTab: layersPanel.element,
+    oceanTab: oceanPanel.element,
     areaTab: areaPanel.element,
     earthAreas,
     rendererTab: rendererPanel.element,

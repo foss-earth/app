@@ -295,6 +295,47 @@ describe("the app's diagnostics", () => {
     expect(browser.items.size).toBe(0);
   });
 
+  it("records a retired map source in the activity trail and the bug report", async () => {
+    const { diagnostics, browser } = start();
+    const statusListeners = new Set<(status: NonNullable<DiagnosedRuntime["status"]>) => void>();
+    const runtime: DiagnosedRuntime = {
+      ...fakeRuntime().runtime,
+      status: { retiredSource: null },
+      subscribeStatus: (listener) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+    };
+    diagnostics.attachRuntime(runtime);
+
+    const retired = {
+      kind: "basemap" as const,
+      sourceId: "usgs-imagery-topo",
+      sourceLabel: "USGS Imagery Topo",
+      sourceVersion: "1",
+      host: "basemap.nationalmap.gov",
+      sentinelUrl: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer?f=json&token=secret-tok",
+      observedStatus: 404,
+      observedReason: "HTTP 404 (Service USGSImageryTopo/MapServer not found)",
+      detectedAt: "2026-12-06T00:00:00.000Z",
+      replacementId: "usgs-imagery",
+      replacementLabel: "USGS Imagery",
+    };
+    for (const listener of statusListeners) listener({ retiredSource: retired });
+
+    const trailText = diagnostics.trail.steps().map((step) => step.text).join("\n");
+    expect(trailText).toContain("Retired basemap source USGS Imagery Topo (usgs-imagery-topo v1)");
+    expect(trailText).toContain("HTTP 404 (Service USGSImageryTopo/MapServer not found) on basemap.nationalmap.gov");
+
+    const asked = diagnostics.report();
+    await browser.settle();
+    const report = await asked;
+    expect(report).toContain("Retired map sources: basemap USGS Imagery Topo (usgs-imagery-topo v1) on basemap.nationalmap.gov");
+    expect(report).toContain("HTTP 404 (Service USGSImageryTopo/MapServer not found)");
+    expect(report).toContain("replacement: usgs-imagery");
+    expect(report).not.toContain("secret-tok");
+  });
+
   it("reports the settings that are not at their defaults, a key only as set, and what the host adds", async () => {
     const { diagnostics, settings, browser } = start();
     settings.set("scene.panorama.previewSheets", false);

@@ -15,7 +15,7 @@ import type { HtmlTagDescriptor, Plugin } from "vite";
 /** The default elevation's and base map's tiles (Mapterhorn and USGS); preconnect.test.ts checks them against the engine's defaults. */
 export const DEFAULT_TILE_URLS: readonly string[] = [
   "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
-  "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}",
+  "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
 ];
 
 /** The origins of `urls`, once each, in order; a URL that is not https is refused. */

@@ -318,7 +318,7 @@ export async function runEarthSuite(options, injected = {}) {
     })()`);
     check('Google key save and selection activate without reload', liveGoogle, assertLiveGoogleActivation);
     await evaluate(`(() => {
-      document.querySelector('input[name="foss-earth-map-source"][value="usgs-imagery-topo"]').click();
+      document.querySelector('input[name="foss-earth-map-source"][value="usgs-imagery"]').click();
       const row = document.querySelector('[data-parameter="map.source.googleKey"]');
       [...row.querySelectorAll('button')].find(button => button.textContent === 'Clear').click();
       return true;

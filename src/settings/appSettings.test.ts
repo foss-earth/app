@@ -83,6 +83,11 @@ describe("the app registry and the address bar", () => {
     expect(getAppSettings().get("map.source.googleKey")).toBe("previously-saved");
   });
 
+  it("opens a link to the basemap USGS retired as USGS Imagery", () => {
+    window.history.replaceState(null, "", "/?mapSource=usgs-imagery-topo");
+    expect(getAppSettings().get("map.source.basemap")).toBe("usgs-imagery");
+  });
+
   it("writes the basemap and elevation provider chosen anywhere to the query, under the names it reads", () => {
     window.history.replaceState(null, "", "/?tiles=usgs-topo&set.map.source.elevation=aws-terrarium&scene=campus");
     const settings = getAppSettings();
@@ -95,7 +100,7 @@ describe("the app registry and the address bar", () => {
     expect(window.location.search).toBe("?scene=campus&mapSource=osm-standard&elevationSource=mapterhorn");
 
     settings.reset("map.source.basemap");
-    expect(window.location.search).toBe("?scene=campus&mapSource=usgs-imagery-topo&elevationSource=mapterhorn");
+    expect(window.location.search).toBe("?scene=campus&mapSource=usgs-imagery&elevationSource=mapterhorn");
   });
 
   it("names nothing while only a default moves, and names the default once it is chosen", () => {

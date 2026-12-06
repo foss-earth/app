@@ -8,7 +8,10 @@ import type { NetworkSource } from "@foss-earth/renderer/profiling";
 const REQUEST_HOSTS: readonly (readonly [RegExp, string])[] = [
   [/^tile\.googleapis\.com$/, "map/3D tiles"],
   [/^(nominatim\.openstreetmap\.org|api\.freeairportdb\.com|overpass-api\.de)$/, "search"],
-  [/(^|\.)(nationalmap\.gov|openstreetmap\.org|cartocdn\.com|opentopomap\.org)$/, "map/imagery"],
+  [
+    /(^|\.)(nationalmap\.gov|openstreetmap\.org|openstreetmap\.de|openstreetmap\.fr|openstreetmap\.us|cartocdn\.com|opentopomap\.org|openmaps\.fr|openfreemap\.org|versatiles\.org|maps\.eox\.at|geo\.admin\.ch|geopf\.fr|ign\.es|wien\.gv\.at|pdok\.nl|kartverket\.no|gsi\.go\.jp|ga\.gov\.au|geoportal\.gov\.pl|waymarkedtrails\.org|openrailwaymap\.org|openseamap\.org|opensnowmap\.org|tiles\.arcgis\.com|mesonet\.agron\.iastate\.edu)$/,
+    "map/imagery",
+  ],
   [/^tiles\.mapterhorn\.com$/, "map/terrain"],
   [/^gibs\.earthdata\.nasa\.gov$/, "sky/night lights"],
 ];

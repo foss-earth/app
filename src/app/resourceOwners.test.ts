@@ -6,7 +6,7 @@ const page = "https://foss-earth.test/app/?scene=umn-single";
 
 describe("request owners", () => {
   it("names the map's, the sky's and search's servers, and the app's own files", () => {
-    expect(requestOwner("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/3/2/1", page)).toBe("map/imagery");
+    expect(requestOwner("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/3/2/1", page)).toBe("map/imagery");
     expect(requestOwner("https://a.basemaps.cartocdn.com/dark_all/3/2/1.png", page)).toBe("map/imagery");
     expect(requestOwner("https://tiles.mapterhorn.com/12/1/2.webp", page)).toBe("map/terrain");
     expect(requestOwner("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/1/0/0.png", page)).toBe("map/terrain");
@@ -24,7 +24,7 @@ describe("GPU memory owners", () => {
   it("names Babylon textures and meshes by their creators' names", () => {
     expect(gpuMemoryOwner("imagery-atlas")).toBe("map/imagery");
     expect(gpuMemoryOwner("imagery-page-table")).toBe("map/imagery");
-    expect(gpuMemoryOwner("raster-basemap-tile-usgs-imagery-topo-3/2/1")).toBe("map/terrain");
+    expect(gpuMemoryOwner("raster-basemap-tile-usgs-imagery-3/2/1")).toBe("map/terrain");
     expect(gpuMemoryOwner("fallback-globe")).toBe("map/fallback globe");
     expect(gpuMemoryOwner("night-lights")).toBe("sky/night lights");
     expect(gpuMemoryOwner("sky-dome")).toBe("sky/dome");
