@@ -1,8 +1,11 @@
 /**
- * The Share tab (docs/docs/proposals/live-sharing.html). Hosting: start and stop, the link to send,
- * whether API keys go along, and where the link points. Following: what is happening, and Leave.
+ * The Share tab (docs/docs/proposals/live-sharing.html).
+ * - Live sharing: start and stop, the link to send, whether API keys go along, and Connection.
+ * - Remote agent control (off by default): enable visibility, copy or rotate a pairing code,
+ *   disconnect active agents, and manage blocked clients/addresses.
  */
 import { checkChoice, createChoiceGroup, createHelpTooltip, createIconButton } from "@g-ai/3d-ui/browser";
+import type { RemoteAgentController, RemoteAgentState } from "../agent/remoteHost";
 import type { ShareController, ShareState } from "./controller";
 import { isLocalAddress, normalizeAppAddress } from "./link";
 import "./share.css";
@@ -13,6 +16,7 @@ export interface SharePanel {
 }
 
 const KEYS_NAME = "foss-earth-share-keys";
+const AGENT_VISIBILITY_NAME = "foss-earth-share-agent-visibility";
 
 function paragraph(document: Document, text: string, className = "foss-earth-choices__note"): HTMLParagraphElement {
   const element = document.createElement("p");
@@ -63,7 +67,23 @@ export function guestLine(state: ShareState): string {
   return status.otherBuild ? "Following the sharer. Their app is a different version, so some things may differ." : "Following the sharer.";
 }
 
-export function createSharePanel(document: Document, element: HTMLElement, controller: ShareController): SharePanel {
+/** What the remote agent control status line says. */
+export function agentLine(state: RemoteAgentState): string {
+  if (!state.enabled) return "Hidden. Agents cannot see or control this tab.";
+  if (state.connection === "waiting") return `Reconnecting. ${state.problem ?? ""}`.trim();
+  if (state.connection !== "open") return "Connecting…";
+  if (state.pendingCount > 0) return "Approval requested. Check the popup.";
+  if (state.connectedAgents.length === 0) return "Visible. Give this pairing code to an agent.";
+  if (state.connectedAgents.length === 1) return `Connected to ${state.connectedAgents[0]!.label}.`;
+  return `Connected to ${state.connectedAgents.length} agents.`;
+}
+
+export function createSharePanel(
+  document: Document,
+  element: HTMLElement,
+  controller: ShareController,
+  agent: RemoteAgentController | null = null,
+): SharePanel {
   element.replaceChildren();
   element.classList.add("foss-earth-share");
   const disposers: (() => void)[] = [];
@@ -114,6 +134,45 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
     helpLabel: "Explain sharing API keys",
   });
 
+  // Agent remote control: opt-in, off by default, pairing code + approval popup.
+  const agentSection = document.createElement("div");
+  agentSection.className = "foss-earth-share__agent";
+  const agentVisibility = createChoiceGroup(
+    AGENT_VISIBILITY_NAME,
+    "Agent control",
+    [{ id: "off", label: "Off" }, { id: "visible", label: "Visible" }],
+    document,
+    {
+      help: "Off by default. Turn Visible on to generate a one-session pairing code so an agent can request access over an end-to-end encrypted peer connection. Every new agent triggers an Approve/Deny popup; repeat requests after a denial also offer a Block button.",
+      helpLabel: "Explain remote agent control",
+    },
+  );
+  const agentStatus = paragraph(document, "", "foss-earth-choices__note foss-earth-share__status");
+  agentStatus.setAttribute("role", "status");
+
+  const agentCodeRow = document.createElement("div");
+  agentCodeRow.className = "foss-earth-choices foss-earth-share__row";
+  const agentCodeInput = document.createElement("input");
+  agentCodeInput.type = "text";
+  agentCodeInput.readOnly = true;
+  agentCodeInput.className = "foss-earth-parameter__field foss-earth-share__link";
+  agentCodeInput.setAttribute("aria-label", "Agent pairing code");
+  const copyAgentCode = createIconButton(document, { icon: "copy", label: "Copy pairing code" });
+  const newAgentCode = actionButton(document, "New code");
+  agentCodeRow.append(agentCodeInput, copyAgentCode, newAgentCode);
+
+  const agentNote = paragraph(document, "");
+
+  const agentActionsRow = document.createElement("div");
+  agentActionsRow.className = "foss-earth-choices foss-earth-share__row";
+  const disconnectAgents = actionButton(document, "Disconnect");
+  const blockedNote = paragraph(document, "", "foss-earth-choices__note foss-earth-share__status");
+  const clearBlocked = actionButton(document, "Clear blocked");
+  agentActionsRow.append(disconnectAgents, blockedNote, clearBlocked);
+
+  agentSection.append(agentVisibility, agentStatus, agentCodeRow, agentNote, agentActionsRow);
+  agentSection.hidden = agent === null;
+
   // Connection: where the link points, and an optional WebSocket relay if a firewall blocks WebRTC.
   const connection = document.createElement("details");
   connection.className = "foss-earth-share__connection";
@@ -139,7 +198,7 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
   const address = field("Address", "This page's address",
     "The address the people watching open. Leave it empty to use this page's. When this page is on your own computer, open the published site or put a public address here (such as https://foss-earth.github.io/app/).");
   const relay = field("Relay", "Direct (peer-to-peer)",
-    "Optional WebSocket relay for encrypted share messages. Leave it empty to connect directly peer-to-peer (works on GitHub Pages with no server). Set a relay only if a firewall blocks direct connections.");
+    "Optional WebSocket relay for encrypted share and agent messages. Leave it empty to connect directly peer-to-peer (works on GitHub Pages with no server). Set a relay only if a firewall blocks direct connections.");
   const fresh = actionButton(document, "New link");
   const freshRow = document.createElement("div");
   freshRow.className = "foss-earth-choices foss-earth-share__row";
@@ -147,7 +206,7 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
   freshRow.append(fresh, freshNote);
   connection.append(summary, address.row, relay.row, freshRow);
   host.append(top, linkRow, where, keys, connection);
-  element.append(guest, host);
+  element.append(guest, host, agentSection);
 
   disposers.push(() => { guestHelp.destroy(); hostHelp.destroy(); });
 
@@ -185,6 +244,35 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
   on(relay.input, "change", () => controller.setPreferences({ relay: relay.input.value.trim() }));
   on(fresh, "click", () => { void controller.newLink(); });
 
+  if (agent) {
+    on(agentVisibility, "change", event => {
+      const target = event.target as HTMLInputElement;
+      if (target.name !== AGENT_VISIBILITY_NAME) return;
+      agentNote.textContent = "";
+      if (target.value === "visible") void agent.enable();
+      else agent.disable();
+    });
+    on(copyAgentCode, "click", () => {
+      const code = agent.state().pairingCode;
+      if (!code) return;
+      const clipboard = document.defaultView?.navigator.clipboard;
+      const done = (): void => { agentNote.textContent = "Copied pairing code."; };
+      if (clipboard) void clipboard.writeText(code).then(done, () => { agentCodeInput.select(); });
+      else agentCodeInput.select();
+    });
+    on(agentCodeInput, "focus", () => agentCodeInput.select());
+    on(newAgentCode, "click", () => {
+      agentNote.textContent = "";
+      void agent.newCode();
+    });
+    on(disconnectAgents, "click", () => {
+      agent.disconnectAll();
+    });
+    on(clearBlocked, "click", () => {
+      agent.clearBlocked();
+    });
+  }
+
   const render = (): void => {
     const state = controller.state();
     const preferences = controller.preferences();
@@ -212,13 +300,37 @@ export function createSharePanel(document: Document, element: HTMLElement, contr
     if (document.activeElement !== address.input) address.input.value = preferences.address;
     if (document.activeElement !== relay.input) relay.input.value = preferences.relay;
     fresh.disabled = state.starting || preferences.key === null;
+
+    if (agent) {
+      const agentState = agent.state();
+      checkChoice(agentVisibility, AGENT_VISIBILITY_NAME, agentState.enabled ? "visible" : "off");
+      agentStatus.textContent = agentLine(agentState);
+      agentCodeRow.hidden = !agentState.enabled || !agentState.pairingCode;
+      if (agentState.pairingCode && agentCodeInput.value !== agentState.pairingCode) {
+        agentCodeInput.value = agentState.pairingCode;
+      }
+      agentNote.hidden = !agentState.enabled || !agentNote.textContent;
+      const hasConnected = agentState.connectedAgents.length > 0;
+      const hasBlocked = agentState.blockedCount > 0;
+      disconnectAgents.hidden = !hasConnected;
+      blockedNote.hidden = !hasBlocked;
+      clearBlocked.hidden = !hasBlocked;
+      if (hasBlocked) {
+        blockedNote.textContent = agentState.blockedCount === 1
+          ? "1 blocked client."
+          : `${agentState.blockedCount} blocked clients.`;
+      }
+      agentActionsRow.hidden = !hasConnected && !hasBlocked;
+    }
   };
-  const off = controller.subscribe(render);
+  const offShare = controller.subscribe(render);
+  const offAgent = agent ? agent.subscribe(render) : () => {};
   render();
   return {
     render,
     destroy() {
-      off();
+      offShare();
+      offAgent();
       for (const dispose of disposers.splice(0)) dispose();
     },
   };

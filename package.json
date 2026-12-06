@@ -40,6 +40,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "llm-dev": "node scripts/dev.mjs --no-qr --no-gkey",
+    "agent:connect": "node scripts/agent-peer.mjs",
     "agent:inspect": "node scripts/agent-bridge.mjs",
     "build": "npm run typecheck && vite build --configLoader native --manifest && node scripts/check-thumbnail-chunks.mjs && node scripts/check-startup-chunks.mjs",
     "ci": "npm run check:implementation",

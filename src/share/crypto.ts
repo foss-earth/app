@@ -1,12 +1,12 @@
 /**
- * Sealing a share's messages end to end (docs/docs/proposals/live-sharing.html). The link's key
- * derives, with HKDF, the room name for a WebSocket relay, the deterministic PeerJS ID for direct
- * peer-to-peer sharing, and an AES-256-GCM key neither server ever sees. A frame is
+ * End-to-end channel sealing shared by live sharing (docs/docs/proposals/live-sharing.html) and
+ * remote agent control. A secret key derives, with HKDF, a WebSocket relay room name, a
+ * deterministic PeerJS ID, and an AES-256-GCM key neither server ever sees. A frame is
  * [format][role][12-byte IV][ciphertext and tag]; the authenticated data binds the format, the
  * sender's role and the room, so a frame cannot be passed off as another role's or replayed into
- * another share.
+ * another channel.
  */
-import { fromBase64Url, toBase64Url } from "./link";
+import { fromBase64Url, toBase64Url } from "./link.ts";
 
 export type ShareRole = "host" | "guest";
 
@@ -15,7 +15,16 @@ const ROLE_BYTE: Record<ShareRole, number> = { host: 1, guest: 2 };
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const encoder = new TextEncoder();
-const SALT = encoder.encode("foss-earth live share 1");
+
+export const SHARE_CIPHER_DOMAIN = { salt: "foss-earth live share 1", peerPrefix: "fe-share-" } as const;
+export const AGENT_CIPHER_DOMAIN = { salt: "foss-earth agent control 1", peerPrefix: "fe-agent-" } as const;
+
+export interface ChannelCipherDomain {
+  /** HKDF salt separating independent protocols derived from keys. */
+  readonly salt: string;
+  /** Prefix for the host's deterministic PeerJS ID. */
+  readonly peerPrefix: string;
+}
 
 export interface ShareCipher {
   /** The room name: derived from the key, which it does not reveal. */
@@ -38,16 +47,21 @@ function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** Fails with a reason a person can act on when the page cannot encrypt, such as over plain http. */
-export async function createShareCipher(key: string, crypto: Crypto): Promise<ShareCipher> {
-  const raw = fromBase64Url(key);
-  if (!raw || raw.length !== 32) throw new Error("This share link is damaged: its key is not 32 bytes.");
+/** Derives a PeerJS ID, relay room and AES-256-GCM cipher from raw key material for a named domain. */
+export async function createChannelCipher(
+  rawKey: Uint8Array,
+  crypto: Crypto,
+  domain: ChannelCipherDomain,
+): Promise<ShareCipher> {
+  if (rawKey.length < 10) throw new Error("The channel key is too short.");
   const subtle = crypto.subtle as SubtleCrypto | undefined;
   if (!subtle) throw new Error("This page cannot encrypt a share: open it over https.");
-  const base = await subtle.importKey("raw", raw, "HKDF", false, ["deriveBits", "deriveKey"]);
-  const hkdf = (info: string): HkdfParams => ({ name: "HKDF", hash: "SHA-256", salt: SALT, info: encoder.encode(info) });
+  const salt = encoder.encode(domain.salt);
+  const keyBytes = concat(rawKey);
+  const base = await subtle.importKey("raw", keyBytes, "HKDF", false, ["deriveBits", "deriveKey"]);
+  const hkdf = (info: string): HkdfParams => ({ name: "HKDF", hash: "SHA-256", salt, info: encoder.encode(info) });
   const room = toBase64Url(new Uint8Array(await subtle.deriveBits(hkdf("room"), base, 128)));
-  const peerId = `fe-share-${toHex(new Uint8Array(await subtle.deriveBits(hkdf("peer"), base, 128)))}`;
+  const peerId = `${domain.peerPrefix}${toHex(new Uint8Array(await subtle.deriveBits(hkdf("peer"), base, 128)))}`;
   const aes = await subtle.deriveKey(hkdf("aes-256-gcm"), base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const roomBytes = encoder.encode(`/${room}`);
   const associated = (header: Uint8Array): Uint8Array<ArrayBuffer> => concat(header, roomBytes);
@@ -74,4 +88,11 @@ export async function createShareCipher(key: string, crypto: Crypto): Promise<Sh
       }
     },
   };
+}
+
+/** Fails with a reason a person can act on when the page cannot encrypt, such as over plain http. */
+export async function createShareCipher(key: string, crypto: Crypto): Promise<ShareCipher> {
+  const raw = fromBase64Url(key);
+  if (!raw || raw.length !== 32) throw new Error("This share link is damaged: its key is not 32 bytes.");
+  return createChannelCipher(raw, crypto, SHARE_CIPHER_DOMAIN);
 }

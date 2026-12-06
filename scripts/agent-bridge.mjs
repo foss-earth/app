@@ -1,6 +1,7 @@
 /**
- * Talks to the FOSS Earth dev server's agent bridge. Zero dependencies.
- * Trusts the dev certificate as a CA. Does not disable TLS checks.
+ * Talks to a FOSS Earth agent bridge — either an active remote peer session
+ * (`npm run agent:connect -- --code ...`) or the dev server's local bridge.
+ * Zero dependencies. Trusts the dev certificate as a CA without disabling TLS.
  */
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -8,8 +9,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const HELP = `Inspect the running FOSS Earth dev page.
+const HELP = `Inspect a running FOSS Earth page (dev server or paired remote tab).
 
+  npm run agent:connect -- --code XXXXX-XXXXX-XXXXX-XXXXX
   npm run agent:inspect -- clients
   npm run agent:inspect -- state
   npm run agent:inspect -- settings --changed
@@ -19,7 +21,9 @@ const HELP = `Inspect the running FOSS Earth dev page.
   npm run agent:inspect -- set-view --lat 44.9778 --lon -93.2650 --zoom 2500 --pitch -35 --allow-actions
   npm run agent:inspect -- screenshot --out build/agent-frame.jpg --allow-actions
 
---origin defaults to https://127.0.0.1:3600. The dev certificate is
+When --origin and FOSS_EARTH_AGENT_ORIGIN are unset, an active peer session
+in node_modules/.cache/foss-earth-agent-peer.json is used first, falling back
+to https://127.0.0.1:3600. The dev certificate is
 node_modules/.cache/foss-earth-dev-https/cert.pem. The bearer is read from
 --token, FOSS_EARTH_AGENT_TOKEN, or node_modules/.cache/foss-earth-agent-bridge.json.
 A non-loopback origin requires that bearer. --client picks one tab.
@@ -68,8 +72,9 @@ function withClient(pathname, client) {
 /** Turns argv into one HTTP call, or help text. Throws on a bad command. */
 export function planAgentCommand(argv, env = process.env) {
   const args = [...argv];
-  let origin = env.FOSS_EARTH_AGENT_ORIGIN?.trim() || "https://127.0.0.1:3600";
-  let explicitOrigin = false;
+  const envOrigin = env.FOSS_EARTH_AGENT_ORIGIN?.trim() || "";
+  let origin = envOrigin || "https://127.0.0.1:3600";
+  let explicitOrigin = Boolean(envOrigin);
   let token = env.FOSS_EARTH_AGENT_TOKEN?.trim() || "";
   let client = "";
   let allow = false;
@@ -207,13 +212,25 @@ function cachedToken(cwd) {
   }
 }
 
+function cachedPeerOrigin(cwd) {
+  try {
+    const parsed = JSON.parse(readFileSync(path.join(cwd, "node_modules/.cache/foss-earth-agent-peer.json"), "utf8"));
+    if (typeof parsed.origin !== "string" || !parsed.origin) return "";
+    const url = new URL(parsed.origin);
+    if (url.protocol !== "http:" || !isLoopbackHost(url.hostname)) return "";
+    return url.origin;
+  } catch {
+    return "";
+  }
+}
+
 function devCertificate(cwd) {
   try { return readFileSync(path.join(cwd, "node_modules/.cache/foss-earth-dev-https/cert.pem")); }
   catch { return undefined; }
 }
 
 function messageOf(error) {
-  return error instanceof Error ? error.message : "The dev server could not be reached.";
+  return error instanceof Error ? error.message : "The agent bridge could not be reached.";
 }
 
 function call(origin, { method, requestPath, headers, body, ca }) {
@@ -226,7 +243,7 @@ function call(origin, { method, requestPath, headers, body, ca }) {
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
     });
     req.on("error", reject);
-    req.on("timeout", () => req.destroy(Object.assign(new Error("The dev server did not answer."), { code: "ETIMEDOUT" })));
+    req.on("timeout", () => req.destroy(Object.assign(new Error("The agent bridge did not answer."), { code: "ETIMEDOUT" })));
     if (body) req.write(body);
     req.end();
   });
@@ -252,19 +269,36 @@ export async function agentBridgeMain(argv, env = process.env, cwd = process.cwd
     io.stderr.write("A LAN agent needs the bearer from the dev server (--token or FOSS_EARTH_AGENT_TOKEN).\n");
     return 1;
   }
-  const headers = { accept: "application/json" };
-  if (token) headers.authorization = `Bearer ${token}`;
+  const baseHeaders = { accept: "application/json" };
   const payload = planned.body ? JSON.stringify(planned.body) : "";
-  if (payload) headers["content-type"] = "application/json";
+  if (payload) baseHeaders["content-type"] = "application/json";
+  const devHeaders = token ? { ...baseHeaders, authorization: `Bearer ${token}` } : baseHeaders;
   const ca = devCertificate(cwd);
-  const once = (nextOrigin) => call(nextOrigin, { method: planned.method, requestPath: planned.path, headers, body: payload, ca: nextOrigin.startsWith("https:") ? ca : undefined });
-  let response;
-  try { response = await once(planned.origin); }
-  catch (error) {
-    if (!shouldTryHttp(error, planned.explicitOrigin)) { io.stderr.write(`${messageOf(error)}\n`); return 1; }
-    try { response = await once("http://127.0.0.1:3600"); }
-    catch (again) { io.stderr.write(`${messageOf(again)}\n`); return 1; }
+  const once = (nextOrigin, headers = devHeaders) => call(nextOrigin, {
+    method: planned.method,
+    requestPath: planned.path,
+    headers,
+    body: payload,
+    ca: nextOrigin.startsWith("https:") ? ca : undefined,
+  });
+
+  let response = null;
+  const peerOrigin = planned.explicitOrigin ? "" : cachedPeerOrigin(cwd);
+  if (peerOrigin) {
+    try { response = await once(peerOrigin, baseHeaders); }
+    catch (error) {
+      if (!shouldTryHttp(error, false)) { io.stderr.write(`${messageOf(error)}\n`); return 1; }
+    }
   }
+  if (!response) {
+    try { response = await once(planned.origin); }
+    catch (error) {
+      if (!shouldTryHttp(error, planned.explicitOrigin)) { io.stderr.write(`${messageOf(error)}\n`); return 1; }
+      try { response = await once("http://127.0.0.1:3600"); }
+      catch (again) { io.stderr.write(`${messageOf(again)}\n`); return 1; }
+    }
+  }
+
   let parsed;
   try { parsed = JSON.parse(response.body); }
   catch {

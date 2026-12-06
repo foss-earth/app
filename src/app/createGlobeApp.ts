@@ -1417,6 +1417,7 @@ export async function createGlobeApp(
       },
       overlay: () => options.overlayApiRef?.current ?? null,
       googleApiKey: () => options.googleApiKey?.trim() || null,
+      agent: { settings, runtime, diagnostics },
     },
     load: () => liveShareFeature.load(),
   });

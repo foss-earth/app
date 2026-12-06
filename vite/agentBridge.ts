@@ -10,14 +10,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Connect, HtmlTagDescriptor, Plugin } from "vite";
-import { isSensitiveSettingId, redactBridgeData, redactPageUrl } from "../src/dev/agentBridgeRedact.ts";
+import { AGENT_ACTION_METHODS, AGENT_METHODS, parseAgentRouteParams } from "../src/agent/protocol.ts";
+import { isSensitiveSettingId, redactBridgeData, redactPageUrl } from "../src/agent/redact.ts";
 
 export const AGENT_PREFIX = "/__foss-earth/agent";
 const PAGE_TOKEN_PLACEHOLDER = "FOSS_EARTH_AGENT_PAGE_TOKEN";
 const CLIENT = fileURLToPath(new URL("../src/dev/agentBridgeClient.ts", import.meta.url));
 const CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const METHODS = new Set(["settings", "state", "diagnostics", "logs", "set-setting", "set-view", "screenshot"]);
-const ACTIONS = new Set(["set-setting", "set-view", "screenshot"]);
 
 export class AgentBridgeError extends Error {
   readonly status: number;
@@ -494,51 +493,23 @@ async function run(req: IncomingMessage, res: ServerResponse, next: Connect.Next
     return;
   }
   const route = pathname.slice(AGENT_PREFIX.length + 1);
-  if (!METHODS.has(route)) throw new AgentBridgeError("Unknown agent route.", 404);
-  if (ACTIONS.has(route) && method !== "POST") throw new AgentBridgeError("Method not allowed.", 405);
-  if (!ACTIONS.has(route) && method !== "GET") throw new AgentBridgeError("Method not allowed.", 405);
+  if (!AGENT_METHODS.has(route)) throw new AgentBridgeError("Unknown agent route.", 404);
+  if (AGENT_ACTION_METHODS.has(route) && method !== "POST") throw new AgentBridgeError("Method not allowed.", 405);
+  if (!AGENT_ACTION_METHODS.has(route) && method !== "GET") throw new AgentBridgeError("Method not allowed.", 405);
 
   const body = method === "POST" ? await readJson(req, 64_000) : {};
-  if (ACTIONS.has(route)) assertAction(relay, access.loopback, body);
+  if (AGENT_ACTION_METHODS.has(route)) assertAction(relay, access.loopback, body);
   const requested = method === "GET" ? url.searchParams.get("client") ?? undefined : typeof body.client === "string" ? body.client : undefined;
   const client = relay.select(requested || undefined);
-  const params = routeParams(route, method === "GET" ? url : body);
+  let params: Record<string, unknown>;
+  try { params = parseAgentRouteParams(route, method === "GET" ? url : body); }
+  catch (error) { throw new AgentBridgeError(error instanceof Error ? error.message : "Bad parameters.", 400); }
   if (route === "set-setting" && isSensitiveSettingId(String(params.id ?? ""))) {
     throw new AgentBridgeError("That setting is sensitive and cannot be read or changed through the agent bridge.", 403);
   }
   const outcome = await relay.ask(client.id, route, params);
   if (!outcome.ok) { send(res, 400, { ok: false, client: client.id, error: outcome.error }); return; }
   send(res, 200, { ok: true, client: client.id, result: outcome.result });
-}
-
-function routeParams(route: string, source: URL | Record<string, unknown>): Record<string, unknown> {
-  if (source instanceof URL) {
-    if (route === "settings") {
-      const scope = source.searchParams.get("scope") ?? "effective";
-      if (scope !== "effective" && scope !== "changed" && scope !== "inspect") throw new AgentBridgeError("scope must be effective, changed, or inspect.", 400);
-      const id = source.searchParams.get("id") ?? "";
-      if (scope === "inspect" && !id) throw new AgentBridgeError("inspect needs an id.", 400);
-      return { scope, ...(id ? { id } : {}) };
-    }
-    if (route === "logs") {
-      const level = source.searchParams.get("level") ?? "all";
-      if (level !== "all" && level !== "warning" && level !== "error") throw new AgentBridgeError("level must be all, warning, or error.", 400);
-      const limit = Number(source.searchParams.get("limit") ?? "80");
-      return { level, limit: Number.isFinite(limit) ? limit : 80 };
-    }
-    if (route === "diagnostics") return { allSettings: source.searchParams.get("all") === "1" };
-    return {};
-  }
-  if (route === "set-setting") return { id: source.id, value: source.value };
-  if (route === "set-view") {
-    const params: Record<string, unknown> = {};
-    for (const field of ["latDeg", "lonDeg", "zoomMeters", "headingDeg", "pitchDeg"]) {
-      if (source[field] !== undefined) params[field] = source[field];
-    }
-    return params;
-  }
-  if (route === "screenshot") return { maxEdge: source.maxEdge ?? 960 };
-  return {};
 }
 
 export function createAgentRelay(options: AgentRelayOptions): AgentRelay {

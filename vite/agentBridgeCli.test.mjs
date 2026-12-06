@@ -89,8 +89,29 @@ it("reads a local server with the cached bearer and writes a screenshot without 
   }
 });
 
+it("auto-discovers an active peer session in node_modules/.cache/foss-earth-agent-peer.json", async () => {
+  const dir = temporary();
+  const cache = path.join(dir, "node_modules/.cache");
+  mkdirSync(cache, { recursive: true });
+  const server = createServer((_req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ ok: true, active: "peer-host", clients: [{ id: "peer-host" }] }));
+  });
+  await new Promise(resolve => { server.listen(0, "127.0.0.1", () => resolve()); });
+  const port = server.address().port;
+  writeFileSync(path.join(cache, "foss-earth-agent-peer.json"), JSON.stringify({ origin: `http://127.0.0.1:${port}` }));
+  try {
+    const io = capture();
+    expect(await agentBridgeMain(["clients"], {}, dir, io)).toBe(0);
+    expect(JSON.parse(io.text()).active).toBe("peer-host");
+  } finally {
+    await new Promise(resolve => { server.close(() => resolve()); });
+  }
+});
+
 it("prints help", async () => {
   const io = capture();
   expect(await agentBridgeMain(["--help"], {}, temporary(), io)).toBe(0);
   expect(io.text()).toContain("map.ocean");
+  expect(io.text()).toContain("agent:connect");
 });

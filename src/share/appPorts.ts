@@ -6,6 +6,7 @@ import type { NavigationSnapshot } from "@foss-earth/engine";
 import type { SceneController } from "@foss-earth/scenes/browser";
 import type { LookState } from "@foss-earth/sphere-image";
 import type { ParameterValue, SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { ExposedAgentApp } from "../agent/host";
 import { SHARE_TAB_ID } from "./link";
 import { createBrowserPeerFactory } from "./peerTransport";
 import type { CameraSample, LookSample } from "./protocol";
@@ -23,7 +24,7 @@ export interface ShareOverlay {
   readonly workspace: { getSnapshot(): WorkspaceLike; subscribe(listener: () => void): () => void };
 }
 
-/** What the app gives a live share. */
+/** What the app gives a live share and opt-in remote agent control. */
 export interface ShareApp {
   window: Window;
   settings: SettingsRegistry;
@@ -51,6 +52,8 @@ export interface ShareApp {
   build: string;
   /** The Google key the globe uses, wherever it came from, such as the build's environment. */
   googleApiKey(): string | null;
+  /** Live app surface for opt-in remote agent control on the Share tab (off by default). */
+  agent?: ExposedAgentApp;
 }
 
 /** The reason a guest's settings show while it follows. */

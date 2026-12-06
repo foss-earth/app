@@ -1,22 +1,21 @@
 /**
- * Peer-to-peer WebRTC transport for live sharing (docs/docs/proposals/live-sharing.html), using
- * PeerJS just like 0SFS remote control: both ends open the static site (such as GitHub Pages) with
- * no local server or tunnel, discover each other through PeerJS signaling using an ID derived from
- * the share key, and exchange end-to-end encrypted frames over reliable WebRTC data channels.
+ * Peer-to-peer WebRTC transport shared by live sharing (docs/docs/proposals/live-sharing.html)
+ * and remote agent control, using PeerJS just like 0SFS remote control: both ends open the static
+ * site (such as GitHub Pages) with no local server or tunnel, discover each other through PeerJS
+ * signaling using an ID derived from a shared secret, and exchange end-to-end encrypted frames
+ * over reliable WebRTC data channels.
  */
 import Peer, { type DataConnection, type PeerConnectOption, type PeerOptions } from "peerjs";
 import type { ShareRole } from "./crypto";
 import { resolveIceServers } from "./iceConfig";
 import type { RelayConnection, RelayEvents, RelayState, RelayTimers } from "./transport";
+import { CHUNK_PAYLOAD_BYTES, MAX_PEER_FRAME_BYTES, createChunkDecoder, encodeWireChunks } from "./wireChunks";
+export { CHUNK_PAYLOAD_BYTES, MAX_PEER_FRAME_BYTES, createChunkDecoder, encodeWireChunks };
 
 /** Data channel label; keeps unrelated PeerJS connections off the share. */
 export const SHARE_CHANNEL_LABEL = "foss-earth-share-v1";
 /** Host + 7 guests = 8 peers per share, matching the WebSocket relay limit. */
 export const MAX_PEER_GUESTS = 7;
-/** Below WebRTC's 16 KiB safe SCTP message size across Chrome, Firefox and Safari. */
-export const CHUNK_PAYLOAD_BYTES = 15_500;
-/** Hard cap on a reassembled frame, matching vite/shareRelay.ts. */
-export const MAX_PEER_FRAME_BYTES = 256 * 1024;
 /** Drop a frame for a slow guest rather than letting its send queue grow unbounded. */
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 const REGISTRATION_TIMEOUT_MS = 10_000;
@@ -25,10 +24,6 @@ const RETRY_MS = [1000, 2000, 4000, 8000, 15_000];
 const WAITING_FOR_HOST_MS = [1500, 2500, 4000, 6000, 8000];
 /** Quietly retry a freshly reloaded host tab's peer ID before warning of a second host. */
 const RELOAD_GRACE_ATTEMPTS = 2;
-
-const TAG_WHOLE = 0;
-const TAG_MORE = 1;
-const TAG_LAST = 2;
 
 const FATAL_PEER_ERRORS = new Set(["browser-incompatible", "invalid-id", "invalid-key", "ssl-unavailable"]);
 
@@ -46,6 +41,11 @@ const PEER_ERROR_DETAIL: Readonly<Record<string, string>> = {
   "webrtc": "Could not connect directly. A firewall may be blocking peer-to-peer connections.",
 };
 
+/** Minimal RTC stats surface needed to inspect the selected remote ICE candidate address. */
+export interface PeerStatsReportLike {
+  forEach(callback: (stat: Record<string, unknown>, key?: string) => void): void;
+}
+
 /** Minimal DataConnection surface used by peerTransport, for clean unit testing without WebRTC. */
 export interface PeerDataConnectionLike {
   readonly peer: string;
@@ -53,7 +53,9 @@ export interface PeerDataConnectionLike {
   readonly open: boolean;
   readonly serialization?: string;
   readonly dataChannel?: Pick<RTCDataChannel, "readyState" | "bufferedAmount"> | null;
-  readonly peerConnection?: Pick<RTCPeerConnection, "iceConnectionState" | "addEventListener" | "removeEventListener"> | null;
+  readonly peerConnection?: (Pick<RTCPeerConnection, "iceConnectionState" | "addEventListener" | "removeEventListener"> & {
+    getStats?(): Promise<PeerStatsReportLike>;
+  }) | null;
   send(data: Uint8Array<ArrayBuffer>): void;
   close(): void;
   on(event: "open" | "close", listener: () => void): unknown;
@@ -80,78 +82,37 @@ export interface PeerEndpointLike {
 
 export type PeerFactory = (id?: string) => PeerEndpointLike;
 
-/** Splits a sealed binary frame into SCTP-safe chunks (<= 15.5 KiB payload each). */
-export function encodeWireChunks(frame: Uint8Array): Uint8Array<ArrayBuffer>[] {
-  if (frame.byteLength === 0 || frame.byteLength > MAX_PEER_FRAME_BYTES) return [];
-  if (frame.byteLength <= CHUNK_PAYLOAD_BYTES) {
-    const out = new Uint8Array(1 + frame.byteLength);
-    out[0] = TAG_WHOLE;
-    out.set(frame, 1);
-    return [out];
+/** Reads the remote ICE candidate IP/address from an open WebRTC connection, or null if unavailable. */
+export async function readRemotePeerAddress(connection: PeerDataConnectionLike): Promise<string | null> {
+  const pc = connection.peerConnection;
+  if (!pc || typeof pc.getStats !== "function") return null;
+  try {
+    const report = await pc.getStats();
+    const remotes = new Map<string, string>();
+    let selectedRemoteId: string | null = null;
+    let fallbackRemoteId: string | null = null;
+    report.forEach((stat, key) => {
+      const type = stat.type;
+      const statId = typeof stat.id === "string" ? stat.id : typeof key === "string" ? key : null;
+      if (type === "remote-candidate" && statId) {
+        const raw = typeof stat.address === "string" ? stat.address : typeof stat.ip === "string" ? stat.ip : "";
+        const cleaned = raw.trim();
+        if (cleaned) remotes.set(statId, cleaned);
+      } else if (type === "candidate-pair" && typeof stat.remoteCandidateId === "string") {
+        if (stat.state === "succeeded" && (stat.nominated === true || selectedRemoteId === null)) {
+          selectedRemoteId = stat.remoteCandidateId;
+        } else if (fallbackRemoteId === null) {
+          fallbackRemoteId = stat.remoteCandidateId;
+        }
+      }
+    });
+    if (selectedRemoteId && remotes.has(selectedRemoteId)) return remotes.get(selectedRemoteId)!;
+    if (fallbackRemoteId && remotes.has(fallbackRemoteId)) return remotes.get(fallbackRemoteId)!;
+    const first = remotes.values().next();
+    return first.done ? null : first.value;
+  } catch {
+    return null;
   }
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  for (let offset = 0; offset < frame.byteLength; offset += CHUNK_PAYLOAD_BYTES) {
-    const end = Math.min(offset + CHUNK_PAYLOAD_BYTES, frame.byteLength);
-    const slice = frame.subarray(offset, end);
-    const out = new Uint8Array(1 + slice.byteLength);
-    out[0] = end >= frame.byteLength ? TAG_LAST : TAG_MORE;
-    out.set(slice, 1);
-    chunks.push(out);
-  }
-  return chunks;
-}
-
-/** Reassembles ordered wire chunks back into complete sealed frames, bounded by MAX_PEER_FRAME_BYTES. */
-export function createChunkDecoder(onFrame: (frame: Uint8Array) => void, onBadFrame?: () => void): (raw: unknown) => void {
-  let parts: Uint8Array[] = [];
-  let total = 0;
-  let queue: Promise<void> = Promise.resolve();
-
-  const feed = (bytes: Uint8Array): void => {
-    if (bytes.byteLength < 2) { parts = []; total = 0; onBadFrame?.(); return; }
-    const tag = bytes[0];
-    const payload = bytes.subarray(1);
-    if (tag === TAG_WHOLE) {
-      parts = []; total = 0;
-      if (payload.byteLength > MAX_PEER_FRAME_BYTES) { onBadFrame?.(); return; }
-      onFrame(payload);
-      return;
-    }
-    if (tag !== TAG_MORE && tag !== TAG_LAST) {
-      parts = []; total = 0;
-      onBadFrame?.();
-      return;
-    }
-    if (total + payload.byteLength > MAX_PEER_FRAME_BYTES) {
-      parts = []; total = 0;
-      onBadFrame?.();
-      return;
-    }
-    parts.push(payload.slice());
-    total += payload.byteLength;
-    if (tag === TAG_LAST) {
-      const full = new Uint8Array(total);
-      let offset = 0;
-      for (const part of parts) { full.set(part, offset); offset += part.byteLength; }
-      parts = []; total = 0;
-      onFrame(full);
-    }
-  };
-
-  return (raw: unknown) => {
-    if (raw instanceof Uint8Array) { queue = queue.then(() => feed(raw)); return; }
-    if (raw instanceof ArrayBuffer) { queue = queue.then(() => feed(new Uint8Array(raw))); return; }
-    if (ArrayBuffer.isView(raw)) {
-      const view = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-      queue = queue.then(() => feed(view));
-      return;
-    }
-    if (typeof Blob !== "undefined" && raw instanceof Blob) {
-      queue = queue.then(() => raw.arrayBuffer()).then(buffer => feed(new Uint8Array(buffer))).catch(() => { onBadFrame?.(); });
-      return;
-    }
-    onBadFrame?.();
-  };
 }
 
 /** Browser PeerJS factory configured like 0SFS remote: HTTPS signaling on 443, no referrer, STUN + optional TURN. */
@@ -169,17 +130,35 @@ export function createBrowserPeerFactory(storage?: Pick<Storage, "getItem"> | nu
   };
 }
 
-export interface PeerRoomEvents extends RelayEvents {
-  /** Called on the host when another page already holds this share's deterministic peer ID. */
+export interface PeerRoomEvents extends Omit<RelayEvents, "frame"> {
+  frame(frame: Uint8Array, peerId?: string): void;
+  /** Called on the host when another page already holds this channel's deterministic peer ID. */
   conflict?(active: boolean): void;
+  /** Called on the host when a guest data channel opens. */
+  peerOpen?(peerId: string, connection: PeerDataConnectionLike): void;
+  /** Called on the host when a guest data channel closes. */
+  peerClose?(peerId: string): void;
+}
+
+export interface PeerRoomConnection extends RelayConnection {
+  /** Sends a sealed frame to one open guest on the host. */
+  sendTo(peerId: string, frame: Uint8Array<ArrayBuffer>): boolean;
+  /** Immediately closes one guest connection on the host. */
+  disconnectPeer(peerId: string): void;
 }
 
 export interface PeerRoomOptions {
   role: ShareRole;
-  /** Deterministic PeerJS ID of the host (derived from the share key). */
+  /** Deterministic PeerJS ID of the host (derived from the shared secret). */
   hostPeerId: string;
   createPeer: PeerFactory;
   events: PeerRoomEvents;
+  /** Data channel label; defaults to SHARE_CHANNEL_LABEL. */
+  channelLabel?: string;
+  /** Maximum reassembled frame size in bytes; defaults to MAX_PEER_FRAME_BYTES. */
+  maxFrameBytes?: number;
+  /** Maximum concurrent guests on the host; defaults to MAX_PEER_GUESTS. */
+  maxGuests?: number;
   timers?: RelayTimers;
   onWake?(callback: () => void): () => void;
   random?(): number;
@@ -202,11 +181,11 @@ function backoffMs(schedule: readonly number[], attempt: number, random: () => n
   return Math.round(base * (0.8 + random() * 0.4));
 }
 
-function channelCanSend(connection: PeerDataConnectionLike): boolean {
+function channelCanSend(connection: PeerDataConnectionLike, maxBufferedBytes: number): boolean {
   if (!connection.open) return false;
   const channel = connection.dataChannel;
   if (!channel) return true;
-  return channel.readyState === "open" && channel.bufferedAmount <= MAX_BUFFERED_BYTES;
+  return channel.readyState === "open" && channel.bufferedAmount <= maxBufferedBytes;
 }
 
 function attachIceFailureWatch(connection: PeerDataConnectionLike, onFailed: () => void): () => void {
@@ -220,13 +199,17 @@ function attachIceFailureWatch(connection: PeerDataConnectionLike, onFailed: () 
 }
 
 /**
- * Connects one end of a live share over PeerJS WebRTC data channels.
+ * Connects one end of a peer-to-peer room over PeerJS WebRTC data channels.
  *
- * Host registers under `hostPeerId` and fans out encrypted frames to up to 7 guests.
- * Guest registers anonymously and dials `hostPeerId`, retrying cleanly whenever the host is offline,
- * reloads, or the network blips.
+ * Host registers under `hostPeerId` and accepts up to `maxGuests` guests (broadcast via `send` or
+ * point-to-point via `sendTo`). Guest registers anonymously and dials `hostPeerId`, retrying
+ * cleanly whenever the host is offline, reloads, or the network blips.
  */
-export function connectPeerRoom(options: PeerRoomOptions): RelayConnection {
+export function connectPeerRoom(options: PeerRoomOptions): PeerRoomConnection {
+  const channelLabel = options.channelLabel ?? SHARE_CHANNEL_LABEL;
+  const maxFrameBytes = options.maxFrameBytes ?? MAX_PEER_FRAME_BYTES;
+  const maxGuests = options.maxGuests ?? MAX_PEER_GUESTS;
+  const maxBufferedBytes = Math.max(MAX_BUFFERED_BYTES, maxFrameBytes * 2);
   const timers: RelayTimers = options.timers ?? {
     setTimeout: (callback, ms) => setTimeout(callback, ms),
     clearTimeout: handle => clearTimeout(handle as number),
@@ -245,9 +228,12 @@ export function connectPeerRoom(options: PeerRoomOptions): RelayConnection {
   let signalTimer: unknown = null;
   let flushTimer: unknown = null;
 
-  // Host state: open + pending guest data connections.
+  // Host state: open + pending guest data connections, keyed by unique connection key.
   const pendingGuests = new Set<PeerDataConnectionLike>();
   const openGuests = new Set<PeerDataConnectionLike>();
+  const guestById = new Map<string, PeerDataConnectionLike>();
+  const idByGuest = new Map<PeerDataConnectionLike, string>();
+  let nextGuestKey = 1;
   // Guest state: single data connection to the host.
   let hostConn: PeerDataConnectionLike | null = null;
   let detachGuestIce: (() => void) | null = null;
@@ -286,16 +272,24 @@ export function connectPeerRoom(options: PeerRoomOptions): RelayConnection {
     }
   };
 
-  const scheduleRestart = (reason: string, schedule: readonly number[], fatal = false): void => {
-    if (stopped) return;
-    regTimer = clearTimer(regTimer);
-    signalTimer = clearTimer(signalTimer);
-    closeGuestConn();
+  const clearHostGuests = (): void => {
+    const previouslyOpen = [...openGuests].map(conn => idByGuest.get(conn)).filter((id): id is string => Boolean(id));
     for (const guest of [...pendingGuests, ...openGuests]) {
       try { guest.close(); } catch { /* ignore */ }
     }
     pendingGuests.clear();
     openGuests.clear();
+    guestById.clear();
+    idByGuest.clear();
+    for (const peerId of previouslyOpen) options.events.peerClose?.(peerId);
+  };
+
+  const scheduleRestart = (reason: string, schedule: readonly number[], fatal = false): void => {
+    if (stopped) return;
+    regTimer = clearTimer(regTimer);
+    signalTimer = clearTimer(signalTimer);
+    closeGuestConn();
+    clearHostGuests();
     const current = peer;
     peer = null;
     destroyPeer(current);
@@ -339,26 +333,38 @@ export function connectPeerRoom(options: PeerRoomOptions): RelayConnection {
   };
 
   const attachHostGuest = (conn: PeerDataConnectionLike): void => {
-    if (stopped || conn.label !== SHARE_CHANNEL_LABEL || openGuests.size + pendingGuests.size >= MAX_PEER_GUESTS) {
+    if (stopped || conn.label !== channelLabel || openGuests.size + pendingGuests.size >= maxGuests) {
       try { conn.close(); } catch { /* ignore */ }
       return;
     }
+    const basePeerId = conn.peer || `peer-${nextGuestKey}`;
+    const connId = guestById.has(basePeerId) ? `${basePeerId}#${nextGuestKey++}` : basePeerId;
+    nextGuestKey += 1;
     pendingGuests.add(conn);
+    guestById.set(connId, conn);
+    idByGuest.set(conn, connId);
     const decode = createChunkDecoder(
-      frame => { if (!stopped && openGuests.has(conn)) options.events.frame(frame); },
+      frame => { if (!stopped && openGuests.has(conn)) options.events.frame(frame, connId); },
       () => { try { conn.close(); } catch { /* ignore */ } },
+      maxFrameBytes,
     );
     const drop = (): void => {
       const wasOpen = openGuests.delete(conn);
       pendingGuests.delete(conn);
+      if (guestById.get(connId) === conn) guestById.delete(connId);
+      idByGuest.delete(conn);
       detachIce();
-      if (wasOpen) announceHostPeers();
+      if (wasOpen) {
+        options.events.peerClose?.(connId);
+        announceHostPeers();
+      }
     };
     const detachIce = attachIceFailureWatch(conn, () => { try { conn.close(); } catch { /* ignore */ } drop(); });
     const onOpen = (): void => {
       if (stopped || !pendingGuests.has(conn)) return;
       pendingGuests.delete(conn);
       openGuests.add(conn);
+      options.events.peerOpen?.(connId, conn);
       announceHostPeers();
     };
     conn.on("open", onOpen);
@@ -375,7 +381,7 @@ export function connectPeerRoom(options: PeerRoomOptions): RelayConnection {
     let conn: PeerDataConnectionLike;
     try {
       conn = peer.connect(options.hostPeerId, {
-        label: SHARE_CHANNEL_LABEL,
+        label: channelLabel,
         reliable: true,
         serialization: "raw",
       });
@@ -385,8 +391,9 @@ export function connectPeerRoom(options: PeerRoomOptions): RelayConnection {
     }
     hostConn = conn;
     const decode = createChunkDecoder(
-      frame => { if (!stopped && hostConn === conn) options.events.frame(frame); },
+      frame => { if (!stopped && hostConn === conn) options.events.frame(frame, options.hostPeerId); },
       () => { if (hostConn === conn) scheduleGuestRedial("Received a damaged frame from the sharer.", RETRY_MS); },
+      maxFrameBytes,
     );
     detachGuestIce = attachIceFailureWatch(conn, () => {
       if (hostConn === conn) scheduleGuestRedial(PEER_ERROR_DETAIL.webrtc!, RETRY_MS);
@@ -541,34 +548,45 @@ export function connectPeerRoom(options: PeerRoomOptions): RelayConnection {
   const teardownNow = (): void => {
     clearAllTimers();
     closeGuestConn();
-    for (const guest of [...pendingGuests, ...openGuests]) {
-      try { guest.close(); } catch { /* ignore */ }
-    }
-    pendingGuests.clear();
-    openGuests.clear();
+    clearHostGuests();
     const current = peer;
     peer = null;
     destroyPeer(current);
   };
 
-  const connection: RelayConnection = {
+  const sendChunks = (target: PeerDataConnectionLike, chunks: readonly Uint8Array<ArrayBuffer>[]): boolean => {
+    if (!channelCanSend(target, maxBufferedBytes)) return false;
+    try { for (const chunk of chunks) target.send(chunk); return true; }
+    catch { return false; }
+  };
+
+  const connection: PeerRoomConnection = {
     send(frame) {
       if (stopped || state !== "open") return false;
-      const chunks = encodeWireChunks(frame);
+      const chunks = encodeWireChunks(frame, maxFrameBytes);
       if (chunks.length === 0) return false;
       if (options.role === "guest") {
-        if (!hostConn || !channelCanSend(hostConn)) return false;
-        try { for (const chunk of chunks) hostConn.send(chunk); return true; }
-        catch { return false; }
+        return hostConn ? sendChunks(hostConn, chunks) : false;
       }
       // Host broadcasts to every open guest.
       let sent = 0;
       for (const guest of [...openGuests]) {
-        if (!channelCanSend(guest)) continue;
-        try { for (const chunk of chunks) guest.send(chunk); sent += 1; }
-        catch { /* Drop will be handled by the connection's close/error event. */ }
+        if (sendChunks(guest, chunks)) sent += 1;
       }
       return sent > 0 || openGuests.size === 0;
+    },
+    sendTo(peerId, frame) {
+      if (stopped || state !== "open" || options.role !== "host") return false;
+      const target = guestById.get(peerId);
+      if (!target || !openGuests.has(target)) return false;
+      const chunks = encodeWireChunks(frame, maxFrameBytes);
+      if (chunks.length === 0) return false;
+      return sendChunks(target, chunks);
+    },
+    disconnectPeer(peerId) {
+      const target = guestById.get(peerId);
+      if (!target) return;
+      try { target.close(); } catch { /* ignore */ }
     },
     state: () => state,
     retry() {

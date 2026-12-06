@@ -1,6 +1,7 @@
 /*
- * The Share tab (src/share/panel.ts). This sheet comes with the lazy Share feature, so it can load
- * before or after the app's own: each rule is scoped under the section to win either way.
+ * The Share tab (src/share/panel.ts) and remote agent approval modal (src/agent/approvalModal.ts).
+ * This sheet comes with the lazy Share feature, so it can load before or after the app's own: each
+ * rule is scoped under the section or modal class to win either way.
  */
 
 /*
@@ -25,10 +26,16 @@
   display: none !important;
 }
 
-.foss-earth-share .foss-earth-share__host {
+.foss-earth-share .foss-earth-share__host,
+.foss-earth-share .foss-earth-share__agent {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.foss-earth-share .foss-earth-share__agent {
+  padding-top: 8px;
+  border-top: 1px solid rgba(128, 128, 128, 0.25);
 }
 
 /*
@@ -39,7 +46,7 @@
   align-items: center;
 }
 
-.foss-earth-share .foss-earth-share__status {
+.foss-earth-share .foss-earth-share__row > .foss-earth-share__status {
   flex: 1 1 10em;
   min-width: 0;
 }
@@ -70,4 +77,77 @@
 .foss-earth-share .foss-earth-share__field > input {
   flex: 1 1 12em;
   min-width: 0;
+}
+
+/* Remote agent incoming control request approval modal. */
+.foss-earth-agent-modal [hidden] {
+  display: none !important;
+}
+
+.foss-earth-agent-modal__summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.foss-earth-agent-modal__details {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  font-size: 12px;
+}
+
+:root[data-theme="light"] .foss-earth-agent-modal__details {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.foss-earth-agent-modal__details dt {
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+.foss-earth-agent-modal__details dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.foss-earth-agent-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.foss-earth-agent-modal .modal-dismiss.foss-earth-agent-modal__approve {
+  background: rgba(34, 197, 94, 0.24);
+  border-color: rgba(74, 222, 128, 0.6);
+}
+
+.foss-earth-agent-modal .modal-dismiss.foss-earth-agent-modal__approve:hover {
+  background: rgba(34, 197, 94, 0.36);
+}
+
+.foss-earth-agent-modal .modal-dismiss.foss-earth-agent-modal__block {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.6);
+}
+
+.foss-earth-agent-modal .modal-dismiss.foss-earth-agent-modal__block:hover {
+  background: rgba(239, 68, 68, 0.38);
+}
+
+:root[data-theme="light"] .foss-earth-agent-modal .modal-dismiss.foss-earth-agent-modal__approve {
+  background: rgba(22, 163, 74, 0.15);
+  border-color: rgba(22, 163, 74, 0.5);
+}
+
+:root[data-theme="light"] .foss-earth-agent-modal .modal-dismiss.foss-earth-agent-modal__block {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.5);
 }
