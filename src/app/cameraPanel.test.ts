@@ -470,7 +470,7 @@ describe("createCameraPanel", () => {
       exposure: {
         requestedPipeline: "hdr-gpu",
         pipeline: "hdr-gpu",
-        preset: "human-eye",
+        preset: "auto",
         toneOperator: "naka-rushton",
         meterPattern: "fovea",
         evBase: 14.2,
@@ -505,7 +505,7 @@ describe("createCameraPanel", () => {
     const patternRadio = (id: string) => patternGroup.querySelector<HTMLInputElement>(`input[value="${id}"]`)!;
     const readout = panel.element.querySelector<HTMLElement>("[data-camera-exposure-readout]")!;
 
-    expect(presetRadio("human-eye").checked).toBe(true);
+    expect(presetRadio("auto").checked).toBe(true);
     expect(presetRadio("custom").disabled).toBe(true);
     expect(pipelineRadio("hdr-gpu").checked).toBe(true);
     expect(toneGroup.hidden).toBe(false);
@@ -519,7 +519,7 @@ describe("createCameraPanel", () => {
     // Live A/B switch to Legacy preserves preset and hides tone/pattern controls.
     pipelineRadio("legacy").click();
     expect(settings.get("sky.exposure.pipeline")).toBe("legacy");
-    expect(settings.get("sky.exposure.preset")).toBe("human-eye");
+    expect(settings.get("sky.exposure.preset")).toBe("auto");
     expect(toneGroup.hidden).toBe(true);
     expect(patternGroup.hidden).toBe(true);
 
@@ -548,6 +548,21 @@ describe("createCameraPanel", () => {
     refresh.emit();
     expect(readout.textContent).toContain("Analytical (fallback from hdr-gpu)");
     expect(readout.textContent).toContain("adapting → EV 11.4");
+
+    // Top-level adaptation speed block is visible outside Metering and wires quick speed buttons.
+    const adaptBlock = panel.element.querySelector<HTMLElement>("[data-camera-adaptation]")!;
+    expect(adaptBlock.hidden).toBe(false);
+    expect(adaptBlock.closest("details[data-camera-subsection='metering']")).toBeNull();
+    const speedButton = (id: string) => adaptBlock.querySelector<HTMLButtonElement>(`button[data-adaptation-speed="${id}"]`)!;
+    expect(speedButton("fast").getAttribute("aria-pressed")).toBe("true");
+    speedButton("realistic").click();
+    expect(settings.get("sky.exposure.adaptUpSec")).toBe(1.2);
+    expect(settings.get("sky.exposure.adaptDownSec")).toBe(5);
+    expect(speedButton("realistic").getAttribute("aria-pressed")).toBe("true");
+    speedButton("instant").click();
+    expect(settings.get("sky.exposure.adaptUpSec")).toBe(0);
+    expect(settings.get("sky.exposure.adaptDownSec")).toBe(0);
+    expect(speedButton("instant").getAttribute("aria-pressed")).toBe("true");
   });
 });
 

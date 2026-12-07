@@ -96,12 +96,20 @@ const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 const PRESET_FOV_TOLERANCE_DEG = 0.15;
 const PRESET_EV_TOLERANCE = 0.05;
+/** How long the eye or camera takes to adjust; shown in the Exposure section itself, not under Metering. */
+const ADAPTATION_PARAMETER_IDS = ["sky.exposure.adaptUpSec", "sky.exposure.adaptDownSec"] as const;
+/** One-click adaptation speeds: the settle time, in seconds, of a ten-stop change brightening / darkening. */
+const ADAPTATION_SPEEDS = [
+  { id: "instant", label: "Instant", up: 0, down: 0 },
+  { id: "fast", label: "Fast", up: 0.3, down: 0.5 },
+  { id: "smooth", label: "Smooth", up: 0.7, down: 1.5 },
+  { id: "realistic", label: "Realistic eye", up: 1.2, down: 5 },
+] as const;
+const ADAPTATION_SPEED_TOLERANCE_S = 0.02;
 const METERING_PARAMETER_IDS = [
   "sky.exposure.meterPolicy",
   "sky.exposure.meterRange",
   "sky.exposure.adaptation",
-  "sky.exposure.adaptUpSec",
-  "sky.exposure.adaptDownSec",
   "sky.exposure.highlightHeadroom",
   "sky.exposure.nakaExponent",
   "sky.exposure.scotopicStrength",
@@ -125,6 +133,7 @@ const WATCHED_PARAMETER_IDS = new Set<string>([
   "camera.panini.method",
   "camera.panini.distance",
   "camera.panini.verticalCompensation",
+  ...ADAPTATION_PARAMETER_IDS,
   ...METERING_PARAMETER_IDS,
 ]);
 
@@ -536,7 +545,8 @@ export function createCameraPanel(options: CameraPanelOptions): CameraPanelHandl
     "exposure-preset",
     "Preset",
     [
-      { id: "human-eye", label: "Human Eye" },
+      { id: "auto", label: "Auto (Fast)" },
+      { id: "human-eye", label: "Human Eye (Realistic)" },
       { id: "digital-camera", label: "Digital Camera (Auto)" },
       { id: "manual-camera", label: "Digital Camera (Manual)" },
       { id: "cartographic", label: "Cartographic / Map" },
@@ -693,6 +703,42 @@ export function createCameraPanel(options: CameraPanelOptions): CameraPanelHandl
   });
   stops.push(() => compensationControl.destroy());
 
+  // Adaptation speed: how long the eye or camera takes to adjust, always one glance away.
+  const adaptationBlock = document.createElement("div");
+  adaptationBlock.className = "foss-earth-camera-adaptation";
+  adaptationBlock.dataset.cameraAdaptation = "";
+  adaptationBlock.style.cssText = "display:grid;gap:6px;min-width:0";
+  const adaptationTitle = createChoiceNote("Adaptation speed — seconds a ten-stop change takes to settle.", document);
+  adaptationTitle.style.cssText = "margin:0";
+  const adaptationRow = document.createElement("div");
+  adaptationRow.className = "foss-earth-choices foss-earth-camera-presets";
+  adaptationRow.dataset.cameraAdaptationSpeeds = "";
+  adaptationRow.style.cssText = "display:flex;flex-wrap:wrap;gap:4px";
+  const adaptationButtons = ADAPTATION_SPEEDS.map(speed => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "foss-earth-choice foss-earth-parameter__action";
+    button.textContent = speed.label;
+    button.dataset.adaptationSpeed = speed.id;
+    button.setAttribute("aria-pressed", "false");
+    const onClick = (): void => {
+      if (!disposed) {
+        setManyAvailable({ "sky.exposure.adaptUpSec": speed.up, "sky.exposure.adaptDownSec": speed.down });
+      }
+    };
+    button.addEventListener("click", onClick);
+    stops.push(() => button.removeEventListener("click", onClick));
+    adaptationRow.append(button);
+    return { speed, button };
+  });
+  adaptationBlock.append(adaptationTitle, adaptationRow);
+  for (const id of ADAPTATION_PARAMETER_IDS) {
+    if (!settings.has(id)) continue;
+    const control = createParameterControl(settings, id, document);
+    parameterControls.push(control);
+    adaptationBlock.append(control.element);
+  }
+
   // Collapsed "Metering" subsection (<details>, closed by default).
   const meteringDetails = document.createElement("details");
   meteringDetails.className = "foss-earth-panel-section";
@@ -743,6 +789,7 @@ export function createCameraPanel(options: CameraPanelOptions): CameraPanelHandl
     ...(exposurePresetChoice ? [exposurePresetChoice.group] : []),
     ...(exposurePipelineChoice ? [exposurePipelineChoice.group] : []),
     exposureModeGroup,
+    adaptationBlock,
     ...(toneOperatorChoice ? [toneOperatorChoice.group] : []),
     ...(meterPatternChoice ? [meterPatternChoice.group] : []),
     exposurePresetsRow,
@@ -1064,6 +1111,15 @@ export function createCameraPanel(options: CameraPanelOptions): CameraPanelHandl
 
     for (const { spec, button } of exposurePresetButtons) {
       const active = spec.matches(mode, fixedEv, compEv);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+
+    adaptationBlock.hidden = mode === "fixed" || !settings.has("sky.exposure.adaptUpSec");
+    const adaptUp = readNumberSetting(settings, "sky.exposure.adaptUpSec", 0.3);
+    const adaptDown = readNumberSetting(settings, "sky.exposure.adaptDownSec", 0.5);
+    for (const { speed, button } of adaptationButtons) {
+      const active = Math.abs(adaptUp - speed.up) <= ADAPTATION_SPEED_TOLERANCE_S
+        && Math.abs(adaptDown - speed.down) <= ADAPTATION_SPEED_TOLERANCE_S;
       button.setAttribute("aria-pressed", active ? "true" : "false");
     }
 

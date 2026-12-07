@@ -91,7 +91,12 @@ export function parseAgentRouteParams(route: string, source: URL | Record<string
     }
     return params;
   }
-  if (route === "screenshot") return { maxEdge: source.maxEdge ?? 960 };
+  if (route === "screenshot") {
+    return {
+      maxEdge: source.maxEdge ?? 960,
+      ...(source.rerender === true ? { rerender: true } : {}),
+    };
+  }
   if (route === "record-load") {
     const params: Record<string, unknown> = {};
     if (source.track !== undefined) params.track = source.track;

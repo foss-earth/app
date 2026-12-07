@@ -31,6 +31,7 @@ function publish() {
   settings.set("map.source.googleKey", KEY);
   let view = { latDeg: 44.9, lonDeg: -93.265, headingDeg: 10, pitchDeg: -20, zoomMeters: 2500 };
   let rendered = false;
+  const captureCalls: { maxEdge: number; rerender: boolean }[] = [];
   const runtime = {
     status: {
       mode: "raster-basemap",
@@ -46,9 +47,13 @@ function publish() {
     getOceanTiles: () => ({ sea: 2, land: 5 }),
     getMapImagery: () => ({ path: "atlas", requestedSource: "demo", displayedSource: "demo", atlas: { capacity: 8, freeSlots: 3, estimatedGpuBytes: 100 } }),
     requestRender: () => { rendered = true; },
-    captureFrame: async (maxEdge: number) => ({ mime: "image/jpeg" as const, width: maxEdge, height: 12, dataUrl: "data:image/jpeg;base64,YQ==" }),
+    captureFrame: async (maxEdge: number, options?: { rerender?: boolean }) => {
+      captureCalls.push({ maxEdge, rerender: options?.rerender === true });
+      return { mime: "image/jpeg" as const, width: maxEdge, height: 12, dataUrl: "data:image/jpeg;base64,YQ==" };
+    },
     engine: { getFps: () => 60 },
     wasRendered: () => rendered,
+    captureCalls,
   };
   const diagnostics = {
     report: async () => `latDeg: 44.9\nkey ${KEY}`,
@@ -92,7 +97,7 @@ it("changes an ordinary setting and refuses a key", async () => {
   await expect(handleAgentCall("set-view", { zoomMeters: 0 })).rejects.toThrow(/greater than 0/);
 });
 
-it("redacts diagnostics text and uses the capture hook for a frame", async () => {
+it("redacts diagnostics text and passes rerender opt-in to screenshot", async () => {
   const { runtime } = publish();
   const report = await handleAgentCall("diagnostics", {}) as { text: string };
   console.warn(`warn ${KEY}`);
@@ -102,7 +107,43 @@ it("redacts diagnostics text and uses the capture hook for a frame", async () =>
   expect(logs.console.some(line => line.text.includes("[redacted]"))).toBe(true);
   expect(JSON.stringify(logs)).not.toContain(KEY);
   await expect(handleAgentCall("screenshot", { maxEdge: 320 })).resolves.toMatchObject({ width: 320, mime: "image/jpeg" });
-  expect(runtime.captureFrame).toBeTypeOf("function");
+  await expect(handleAgentCall("screenshot", { maxEdge: 400, rerender: true })).resolves.toMatchObject({ width: 400, mime: "image/jpeg" });
+  expect(runtime.captureCalls).toEqual([
+    { maxEdge: 320, rerender: false },
+    { maxEdge: 400, rerender: true },
+  ]);
+});
+
+it("returns the cached displayed frame without rendering by default and errors if none is cached", async () => {
+  const { settings, runtime, diagnostics } = publish();
+  const runtimeWithoutHook = { ...runtime, captureFrame: undefined };
+  let requestedRender = false;
+  runtimeWithoutHook.requestRender = () => { requestedRender = true; };
+
+  const cachedApp: ExposedAgentApp = {
+    settings,
+    runtime: runtimeWithoutHook,
+    diagnostics,
+    lastFrame: {
+      capture: maxEdge => ({ mime: "image/jpeg", width: maxEdge, height: Math.round(maxEdge / 2), dataUrl: "data:image/jpeg;base64,Y2FjaGVk" }),
+    },
+  };
+  await expect(handleAgentCall("screenshot", { maxEdge: 500 }, cachedApp)).resolves.toMatchObject({
+    mime: "image/jpeg",
+    width: 500,
+    height: 250,
+    dataUrl: "data:image/jpeg;base64,Y2FjaGVk",
+  });
+  expect(requestedRender).toBe(false);
+
+  const emptyApp: ExposedAgentApp = {
+    settings,
+    runtime: runtimeWithoutHook,
+    diagnostics,
+    lastFrame: { capture: () => null },
+  };
+  await expect(handleAgentCall("screenshot", { maxEdge: 500 }, emptyApp)).rejects.toThrow(/--rerender/);
+  expect(requestedRender).toBe(false);
 });
 
 it("dispatches camera recorder RPC methods (record-status, record-load, record-play, record-step, record-stop)", async () => {
@@ -160,3 +201,4 @@ it("dispatches camera recorder RPC methods (record-status, record-load, record-p
   await expect(handleAgentCall("record-stop", {}, recorderApp))
     .resolves.toMatchObject({ activity: "idle" });
   expect(calls).toEqual(["status", "load:true", "play:fixed-dt", "step:2", "stop"]);
+});

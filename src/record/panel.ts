@@ -537,10 +537,72 @@ export function createRecordPanel(
     }
   };
 
+  let lastStructuralKey = "";
+  let lastStatusLabel = "";
+  let lastElapsedText = "";
+  let lastSamplesText = "";
+  let lastFramesText = "";
+  let lastBufferText = "";
+  let lastScrubberMax = "";
+  let lastScrubberVal = "";
+  let lastScrubberMeta = "";
+
   const render = (): void => {
     const state = controller.snapshot();
+    const cfg = state.captureConfig;
+    const play = state.playbackOptions;
+    const structuralKey = `${state.activity}|${state.hasTrack ? 1 : 0}|${state.hasFramesArchive ? 1 : 0}|${state.hasVideo ? 1 : 0}|${state.videoExtension ?? ""}|${state.includeTelemetry ? 1 : 0}|${state.showHudIndicator ? 1 : 0}|${cfg.mode}|${cfg.targetFps}|${cfg.maxEdge}|${cfg.imageFormat}|${cfg.imageQuality}|${play.speed}|${play.loop ? 1 : 0}|${play.mode}|${play.fixedDtMs}|${play.waitForTiles ? 1 : 0}|${play.restoreSkyTime ? 1 : 0}|${play.applySettingsSnapshot ? 1 : 0}|${state.capabilities?.videoLabel ?? ""}|${state.droppedByEncoder}|${state.notice ?? ""}|${state.error ?? ""}`;
+    const structuralChanged = structuralKey !== lastStructuralKey;
+
+    const nextStatus = activityLabel(state);
+    if (nextStatus !== lastStatusLabel) {
+      lastStatusLabel = nextStatus;
+      statusText.textContent = nextStatus;
+    }
+
+    const nextElapsed = formatTimeMs(state.elapsedMs);
+    if (nextElapsed !== lastElapsedText) {
+      lastElapsedText = nextElapsed;
+      elapsedStat.value.textContent = nextElapsed;
+    }
+    const nextSamples = String(state.sampleCount);
+    if (nextSamples !== lastSamplesText) {
+      lastSamplesText = nextSamples;
+      samplesStat.value.textContent = nextSamples;
+    }
+    const nextFrames = `${state.capturedFrames} / ${state.renderedFrames}`;
+    if (nextFrames !== lastFramesText) {
+      lastFramesText = nextFrames;
+      framesStat.value.textContent = nextFrames;
+    }
+    const nextBuffer = formatBytes(state.captureBytes);
+    if (nextBuffer !== lastBufferText) {
+      lastBufferText = nextBuffer;
+      bufferStat.value.textContent = nextBuffer;
+    }
+
+    const nextScrubberMax = String(Math.max(1, Math.round(state.durationMs)));
+    if (nextScrubberMax !== lastScrubberMax) {
+      lastScrubberMax = nextScrubberMax;
+      scrubber.max = nextScrubberMax;
+    }
+    const nextScrubberVal = String(Math.round(state.playbackTimeMs));
+    if (nextScrubberVal !== lastScrubberVal) {
+      lastScrubberVal = nextScrubberVal;
+      scrubber.value = nextScrubberVal;
+    }
+    const nextScrubberMeta = state.hasTrack
+      ? `${formatTimeMs(state.playbackTimeMs)} / ${formatTimeMs(state.durationMs)} · sample ${state.playbackSampleIndex + 1} of ${state.sampleCount}`
+      : "Record camera motion or import a .json / .ndjson track to play back.";
+    if (nextScrubberMeta !== lastScrubberMeta) {
+      lastScrubberMeta = nextScrubberMeta;
+      scrubberMeta.textContent = nextScrubberMeta;
+    }
+
+    if (!structuralChanged) return;
+    lastStructuralKey = structuralKey;
+
     element.dataset.activity = state.activity;
-    statusText.textContent = activityLabel(state);
     syncTimer(state.activity === "recording");
 
     const isIdle = state.activity === "idle";
@@ -553,32 +615,27 @@ export function createRecordPanel(
     stopRecBtn.disabled = !isRec;
     clearBtn.disabled = !isIdle || (!state.hasTrack && !state.hasFramesArchive && !state.hasVideo);
 
-    elapsedStat.value.textContent = formatTimeMs(state.elapsedMs);
-    samplesStat.value.textContent = String(state.sampleCount);
-    framesStat.value.textContent = `${state.capturedFrames} / ${state.renderedFrames}`;
-    bufferStat.value.textContent = formatBytes(state.captureBytes);
-
-    checkChoice(captureModeGroup, captureModeName, state.captureConfig.mode);
-    const isCameraOnly = state.captureConfig.mode === "camera-only";
-    const isFramesMode = state.captureConfig.mode === "frames";
+    checkChoice(captureModeGroup, captureModeName, cfg.mode);
+    const isCameraOnly = cfg.mode === "camera-only";
+    const isFramesMode = cfg.mode === "frames";
     rateRow.hidden = isCameraOnly;
     pacerNote.hidden = isCameraOnly;
     maxEdgeGroup.hidden = isCameraOnly;
     formatGroup.hidden = !isFramesMode;
     qualityRow.hidden = !isFramesMode;
     for (const { fps, btn } of fpsButtons) {
-      btn.setAttribute("aria-pressed", String(Math.abs(state.captureConfig.targetFps - fps) < 0.01));
+      btn.setAttribute("aria-pressed", String(Math.abs(cfg.targetFps - fps) < 0.01));
     }
     if (document.activeElement !== customFpsInput) {
-      customFpsInput.value = String(Math.round(state.captureConfig.targetFps));
+      customFpsInput.value = String(Math.round(cfg.targetFps));
     }
-    checkChoice(maxEdgeGroup, maxEdgeName, String(state.captureConfig.maxEdge));
-    checkChoice(formatGroup, formatName, state.captureConfig.imageFormat);
-    qualityInput.value = state.captureConfig.imageQuality.toFixed(2);
-    qualityInput.disabled = state.captureConfig.imageFormat === "image/png";
-    qualityValue.textContent = state.captureConfig.imageFormat === "image/png"
+    checkChoice(maxEdgeGroup, maxEdgeName, String(cfg.maxEdge));
+    checkChoice(formatGroup, formatName, cfg.imageFormat);
+    qualityInput.value = cfg.imageQuality.toFixed(2);
+    qualityInput.disabled = cfg.imageFormat === "image/png";
+    qualityValue.textContent = cfg.imageFormat === "image/png"
       ? "Lossless"
-      : `${Math.round(state.captureConfig.imageQuality * 100)}%`;
+      : `${Math.round(cfg.imageQuality * 100)}%`;
     telemetryCheck.input.checked = state.includeTelemetry;
     hudIndicatorCheck.input.checked = state.showHudIndicator;
 
@@ -589,26 +646,20 @@ export function createRecordPanel(
     stopPlayBtn.disabled = !isPlay;
     stepPrevBtn.disabled = !state.hasTrack || isRec;
     stepNextBtn.disabled = !state.hasTrack || isRec;
-
-    scrubber.max = String(Math.max(1, Math.round(state.durationMs)));
-    scrubber.value = String(Math.round(state.playbackTimeMs));
     scrubber.disabled = !state.hasTrack || isRec;
-    scrubberMeta.textContent = state.hasTrack
-      ? `${formatTimeMs(state.playbackTimeMs)} / ${formatTimeMs(state.durationMs)} · sample ${state.playbackSampleIndex + 1} of ${state.sampleCount}`
-      : "Record camera motion or import a .json / .ndjson track to play back.";
 
     for (const { speed, btn } of speedButtons) {
-      btn.setAttribute("aria-pressed", String(Math.abs(state.playbackOptions.speed - speed) < 0.01));
+      btn.setAttribute("aria-pressed", String(Math.abs(play.speed - speed) < 0.01));
     }
-    loopCheck.input.checked = state.playbackOptions.loop;
-    checkChoice(timingGroup, timingName, state.playbackOptions.mode);
-    fixedDtRow.hidden = state.playbackOptions.mode !== "fixed-dt";
+    loopCheck.input.checked = play.loop;
+    checkChoice(timingGroup, timingName, play.mode);
+    fixedDtRow.hidden = play.mode !== "fixed-dt";
     if (document.activeElement !== fixedDtInput) {
-      fixedDtInput.value = (Math.round(state.playbackOptions.fixedDtMs * 10) / 10).toString();
+      fixedDtInput.value = (Math.round(play.fixedDtMs * 10) / 10).toString();
     }
-    waitTilesCheck.input.checked = state.playbackOptions.waitForTiles;
-    restoreSkyCheck.input.checked = state.playbackOptions.restoreSkyTime;
-    applySettingsCheck.input.checked = state.playbackOptions.applySettingsSnapshot;
+    waitTilesCheck.input.checked = play.waitForTiles;
+    restoreSkyCheck.input.checked = play.restoreSkyTime;
+    applySettingsCheck.input.checked = play.applySettingsSnapshot;
     captureReplayBtn.disabled = !isIdle || !state.hasTrack;
 
     exportJsonBtn.disabled = !isIdle || !state.hasTrack;

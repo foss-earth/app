@@ -31,7 +31,7 @@ import {
 import { createScenesPanel, createSceneHotspots } from "@foss-earth/scenes/panel";
 import { NAVIGATION_PRESENTATION_LAYER } from "@foss-earth/engine/babylon";
 import { createWheelGestureClassifier, ecef, enuDirection, enuFrame, type Vec3 } from "@foss-earth/engine";
-import { isSafariGestureSupported, worldViewportClientRect } from "@foss-earth/engine/browser";
+import { isSafariGestureSupported, worldViewportHeight, worldViewportRect } from "@foss-earth/engine/browser";
 import type { ReadinessPolicy } from "@foss-earth/renderer";
 import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
 import type { createEarthBrowserRuntime } from "./browserRuntime";
@@ -216,7 +216,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
         ? viewer.currentSources(input.id) : { preview: null, shown: null };
     };
     const choice = createViewerSelection({ representations, maxTextureSide,
-      viewportHeightDevicePx: () => headset?.viewport()?.deviceHeight ?? worldViewportClientRect(canvas).height * devicePixelsPerCss(), current, imageName,
+      viewportHeightDevicePx: () => headset?.viewport()?.deviceHeight ?? worldViewportHeight(canvas) * devicePixelsPerCss(), current, imageName,
       parameters: () => ({ previewFaces: range("previewFaceRange"), previewFovDeg: n("previewFov"), previewDensity: n("previewDensity"),
         immersionWidth: detailCap(), immersionDensity: typeof settings.get("scene.panorama.immersionDensity") === "number" ? n("immersionDensity") : null,
         preference: settings.get("scene.panorama.representation") }),
@@ -254,7 +254,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
       opaqueImmersion: settings.get(VIEWER_EXPERIMENT_IDS.opaqueImmersion) === true,
       shaders: settings.get(VIEWER_EXPERIMENT_IDS.sphereShaders) === true });
     const renderer = createSphereRenderer(runtime.scene, { getCamera: () => runtime.scene.activeCamera,
-      viewportHeightCssPx: () => headset?.viewport()?.cssHeight ?? worldViewportClientRect(canvas).height,
+      viewportHeightCssPx: () => headset?.viewport()?.cssHeight ?? worldViewportHeight(canvas),
       isHeadTracked: () => browser.immersive.presenting,
       presentationLayerMask: NAVIGATION_PRESENTATION_LAYER, appearance: appearance(),
       getPresentationView: runtime.getPresentationView, requestRender: runtime.requestRender,
@@ -266,7 +266,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
     viewer = createImageViewer({ renderer, resources, world: earthViewerMath, poses: earthViewerPoses, navigation, input: input.input,
       settings: viewerSettings, now: browser.clock.nowMs,       devicePixelsPerCss,
       viewport: () => {
-        const rect = worldViewportClientRect(canvas);
+        const rect = worldViewportRect(canvas);
         return rect.width > 0 && rect.height > 0 ? { width: rect.width, height: rect.height } : null;
       },
       createAbortController: () => new AbortController(), requestRender: runtime.requestRender,

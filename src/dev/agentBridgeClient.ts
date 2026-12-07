@@ -4,7 +4,8 @@
  * file would keep the placeholder and would not connect; the app does not
  * import it.
  */
-import { handleAgentCall } from "./agentBridgeHost.ts";
+import { createLastFrameCache, type LastFrameCache } from "../agent/frameCache.ts";
+import { exposedAgentApp, handleAgentCall, type ExposedAgentApp } from "./agentBridgeHost.ts";
 import { redactPageUrl } from "./agentBridgeRedact.ts";
 
 const PAGE_TOKEN_PLACEHOLDER = "FOSS_EARTH_AGENT_PAGE_TOKEN";
@@ -159,8 +160,21 @@ export function startAgentBridge(options: {
   const lifetime = new AbortController();
   let stopped = false;
   let heartbeatId = 0;
+  let cachedEngine: ExposedAgentApp["runtime"]["engine"] | null = null;
+  let frameCache: LastFrameCache | null = null;
   const stopVisibility = page.onVisibility(() => { void beat(); });
   page.onPageHide?.(() => stop());
+
+  function ensureFrameCache(): ExposedAgentApp | null {
+    const app = exposedAgentApp();
+    if (!app) return null;
+    if (app.runtime.engine !== cachedEngine) {
+      frameCache?.dispose();
+      cachedEngine = app.runtime.engine;
+      frameCache = createLastFrameCache(cachedEngine);
+    }
+    return frameCache ? { ...app, lastFrame: frameCache } : app;
+  }
 
   function headers(reconnectToken?: string): Record<string, string> {
     return {
@@ -184,6 +198,7 @@ export function startAgentBridge(options: {
 
   async function beat(): Promise<void> {
     if (!current || stopped) return;
+    ensureFrameCache();
     try {
       await post("heartbeat", { clientId: current.clientId, ...summary(page) }, current.reconnectToken);
     } catch { /* The next loop registers again if the channel died. */ }
@@ -192,7 +207,7 @@ export function startAgentBridge(options: {
   async function answer(requestId: string, method: string, params: unknown, reconnectToken: string, clientId: string): Promise<void> {
     let payload: { ok: true; result: unknown } | { ok: false; error: string };
     try {
-      payload = { ok: true, result: await handleAgentCall(method, params) };
+      payload = { ok: true, result: await handleAgentCall(method, params, ensureFrameCache()) };
     } catch (error) {
       payload = { ok: false, error: error instanceof Error ? error.message.slice(0, 400) : "The tab could not answer." };
     }
@@ -201,6 +216,7 @@ export function startAgentBridge(options: {
   }
 
   async function runSession(): Promise<void> {
+    ensureFrameCache();
     const identity = loadIdentity(page.storage);
     const hello = await post("hello", { clientId: identity.clientId, ...summary(page), ...(identity.reconnectToken ? { reconnectToken: identity.reconnectToken } : {}) });
     if (hello.status === 409) page.storage.removeItem(STORAGE_KEY);
@@ -248,6 +264,9 @@ export function startAgentBridge(options: {
     lifetime.abort();
     page.clearInterval(heartbeatId);
     stopVisibility();
+    frameCache?.dispose();
+    frameCache = null;
+    cachedEngine = null;
   }
 
   void (async () => {

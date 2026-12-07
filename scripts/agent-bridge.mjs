@@ -19,7 +19,10 @@ const HELP = `Inspect a running FOSS Earth page (dev server or paired remote tab
   npm run agent:inspect -- logs --level warning
   npm run agent:inspect -- set-setting map.ocean off --allow-actions
   npm run agent:inspect -- set-view --lat 44.9778 --lon -93.2650 --zoom 2500 --pitch -35 --allow-actions
-  npm run agent:inspect -- screenshot --out build/agent-frame.jpg --allow-actions
+  npm run agent:inspect -- screenshot --out build/agent-frame.jpg --allow-actions [--rerender]
+
+screenshot returns the last rendered frame by default without rendering a new
+frame; pass --rerender to explicitly render a fresh frame.
 
 When --origin and FOSS_EARTH_AGENT_ORIGIN are unset, an active peer session
 in node_modules/.cache/foss-earth-agent-peer.json is used first, falling back
@@ -180,15 +183,21 @@ function viewRequest(tail, client) {
 function screenshotRequest(tail, client) {
   let out = "";
   let maxEdge;
+  let rerender = false;
   for (let index = 0; index < tail.length; index += 1) {
     const arg = tail[index];
     if (arg === "--out") { out = take(tail, index += 1, "--out"); continue; }
     if (arg === "--max-edge") { maxEdge = Number(take(tail, index += 1, "--max-edge")); continue; }
+    if (arg === "--rerender") { rerender = true; continue; }
     throw new Error(`Unknown screenshot argument ${arg}.`);
   }
   if (!out) throw new Error("screenshot needs --out.");
   if (maxEdge !== undefined && !Number.isFinite(maxEdge)) throw new Error("--max-edge must be a number.");
-  const body = { confirm: true, ...(maxEdge !== undefined ? { maxEdge } : {}) };
+  const body = {
+    confirm: true,
+    ...(maxEdge !== undefined ? { maxEdge } : {}),
+    ...(rerender ? { rerender: true } : {}),
+  };
   if (client) body.client = client;
   return { method: "POST", path: "/__foss-earth/agent/screenshot", body, screenshotOut: out };
 }

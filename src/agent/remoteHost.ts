@@ -18,6 +18,7 @@ import type { NetworkPorts } from "../share/session";
 import { connectRelay, type RelayConnection } from "../share/transport";
 import { createAgentAccessPolicy, type AgentClientIdentity } from "./accessPolicy";
 import { createAgentApprovalModal, type AgentApprovalModal, type ApprovalOutcome } from "./approvalModal";
+import { createLastFrameCache, type LastFrameCache } from "./frameCache";
 import { AGENT_ACTION_METHODS, AGENT_METHODS, handleAgentCall, type ExposedAgentApp } from "./host";
 import {
   AGENT_CHANNEL_LABEL,
@@ -109,6 +110,7 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
   let problem: string | null = null;
   let transport: PeerRoomConnection | RelayConnection | null = null;
   let cipher: ShareCipher | null = null;
+  let frameCache: LastFrameCache | null = null;
   let activePrompt: QueuedPrompt | null = null;
   let opening: Promise<void> = Promise.resolve();
   let sealing: Promise<void> = Promise.resolve();
@@ -294,7 +296,8 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
       return;
     }
     try {
-      const result = await handleAgentCall(method, params ?? {}, app);
+      const targetApp = frameCache ? { ...app, lastFrame: frameCache } : app;
+      const result = await handleAgentCall(method, params ?? {}, targetApp);
       if (!enabled || disposed || myGen !== generation) return;
       sendMessage(peerKey, { type: "reply", requestId, ok: true, result });
     } catch (error) {
@@ -487,6 +490,7 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
     },
     async enable() {
       if (disposed || enabled) return;
+      frameCache ??= createLastFrameCache(app.runtime.engine, window.document);
       const code = newPairingCode(network.crypto);
       await startListening(code);
     },
@@ -496,6 +500,8 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
       connectionState = "off";
       pairingCode = null;
       problem = null;
+      frameCache?.dispose();
+      frameCache = null;
       policy.revokeAll();
       teardownTransport(false, "Agent visibility was turned off.");
       emit();
@@ -538,6 +544,8 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
       disposed = true;
       enabled = false;
       window.removeEventListener("pagehide", onPageHide);
+      frameCache?.dispose();
+      frameCache = null;
       policy.revokeAll();
       teardownTransport(true);
       if (ownsModal) modal.destroy();

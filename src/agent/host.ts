@@ -8,6 +8,7 @@ import type { AbstractEngine, Camera } from "@babylonjs/core";
 import { redactIssueReport, reportSecrets } from "@g-ai/3d-ui/diagnostics";
 import { formatValue, type ParameterValue, type SettingsRegistry } from "@g-ai/3d-ui/settings";
 import type { AgentRecorderPort } from "../record/index.ts";
+import { readDisplayedCanvasFrame, type FrameCacheEngine, type LastFrameCache } from "./frameCache.ts";
 import { AGENT_ACTION_METHODS, AGENT_METHODS } from "./protocol.ts";
 import { isSensitiveSettingId, redactBridgeData } from "./redact.ts";
 
@@ -77,10 +78,10 @@ export interface AgentRuntime {
   isRendering?(): boolean;
   isStreamingTiles?(): boolean;
   requestRender?(): void;
-  /** Test double. The running app uses a Babylon render-target capture. */
-  captureFrame?(maxEdge: number): Promise<MapFrame>;
+  /** Test double. The running app captures the last rendered frame by default, or re-renders on `rerender: true`. */
+  captureFrame?(maxEdge: number, options?: { rerender?: boolean }): Promise<MapFrame>;
   sky?: { getEnvironment?(): AgentSkyEnvironment | null } | null;
-  engine: { getFps?(): number; getRenderingCanvas?(): { width: number; height: number } | null };
+  engine: FrameCacheEngine & { getFps?(): number };
   scene?: { activeCamera?: unknown };
   geospatialCamera?: unknown;
 }
@@ -94,6 +95,8 @@ export interface ExposedAgentApp {
   settings: SettingsRegistry;
   runtime: AgentRuntime;
   diagnostics: ExposedDiagnostics;
+  /** Last-rendered frame cache attached while an agent bridge/host is active. */
+  lastFrame?: Pick<LastFrameCache, "capture">;
   /** Optional camera recorder & playback port (`src/record/index.ts`). */
   recorder?: AgentRecorderPort;
 }
@@ -353,10 +356,27 @@ async function shootWithBabylon(runtime: AgentRuntime, maxEdge: number): Promise
   const height = Math.max(1, Math.round(canvas.height * scale));
   // Import screenshotTools directly so Vite tree-shaking keeps the implementation instead of Tools' throw stub.
   const { CreateScreenshotUsingRenderTargetAsync } = await import("@babylonjs/core/Misc/screenshotTools.js");
-  const dataUrl = await CreateScreenshotUsingRenderTargetAsync(
-    runtime.engine as AbstractEngine, camera, { width, height }, "image/jpeg", 1, false, undefined, false, false, false, 0.7,
-  );
-  return { mime: "image/jpeg", width, height, dataUrl };
+  // Wake the demand-driven render loop once so onEndFrameObservable fires when the tab is idle.
+  const wakeTimer = setTimeout(() => { runtime.requestRender?.(); }, 50);
+  try {
+    const pending = CreateScreenshotUsingRenderTargetAsync(
+      runtime.engine as AbstractEngine, camera, { width, height }, "image/jpeg", 1, false, undefined, false, false, false, 0.7,
+    );
+    runtime.requestRender?.();
+    const dataUrl = await pending;
+    return { mime: "image/jpeg", width, height, dataUrl };
+  } finally {
+    clearTimeout(wakeTimer);
+  }
+}
+
+function captureDisplayedFrame(app: ExposedAgentApp, maxEdge: number): MapFrame {
+  const cached = app.lastFrame?.capture(maxEdge)
+    ?? readDisplayedCanvasFrame(app.runtime.engine.getRenderingCanvas?.() ?? null, maxEdge);
+  if (!cached) {
+    throw new Error("No displayed frame is available without re-rendering. Move the view or pass --rerender (rerender: true) to render one.");
+  }
+  return cached;
 }
 
 function viewNumber(value: unknown, name: string, min: number, max: number): number {
@@ -417,7 +437,12 @@ async function dispatch(app: ExposedAgentApp, method: string, params: Record<str
   }
   if (method === "screenshot") {
     const maxEdge = clampEdge(params.maxEdge);
-    const frame = typeof runtime.captureFrame === "function" ? await runtime.captureFrame(maxEdge) : await shootWithBabylon(runtime, maxEdge);
+    const rerender = params.rerender === true;
+    const frame = typeof runtime.captureFrame === "function"
+      ? await runtime.captureFrame(maxEdge, { rerender })
+      : rerender
+        ? await shootWithBabylon(runtime, maxEdge)
+        : captureDisplayedFrame(app, maxEdge);
     if (!frame.dataUrl.startsWith("data:image/jpeg")) throw new Error("The map frame was not a JPEG.");
     return { mime: "image/jpeg" as const, width: frame.width, height: frame.height, dataUrl: frame.dataUrl };
   }
