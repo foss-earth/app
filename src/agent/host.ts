@@ -7,6 +7,7 @@
 import type { AbstractEngine, Camera } from "@babylonjs/core";
 import { redactIssueReport, reportSecrets } from "@g-ai/3d-ui/diagnostics";
 import { formatValue, type ParameterValue, type SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { AgentRecorderPort } from "../record/index.ts";
 import { AGENT_ACTION_METHODS, AGENT_METHODS } from "./protocol.ts";
 import { isSensitiveSettingId, redactBridgeData } from "./redact.ts";
 
@@ -93,6 +94,8 @@ export interface ExposedAgentApp {
   settings: SettingsRegistry;
   runtime: AgentRuntime;
   diagnostics: ExposedDiagnostics;
+  /** Optional camera recorder & playback port (`src/record/index.ts`). */
+  recorder?: AgentRecorderPort;
 }
 
 export interface MapFrame { mime: "image/jpeg"; width: number; height: number; dataUrl: string }
@@ -363,6 +366,13 @@ function viewNumber(value: unknown, name: string, min: number, max: number): num
   return value;
 }
 
+function requireRecorder(app: ExposedAgentApp): AgentRecorderPort {
+  if (!app.recorder) {
+    throw new Error("Camera recorder is not available in this tab.");
+  }
+  return app.recorder;
+}
+
 async function dispatch(app: ExposedAgentApp, method: string, params: Record<string, unknown>): Promise<unknown> {
   const { settings, runtime, diagnostics } = app;
   const secretList = secretsOf(settings);
@@ -410,6 +420,42 @@ async function dispatch(app: ExposedAgentApp, method: string, params: Record<str
     const frame = typeof runtime.captureFrame === "function" ? await runtime.captureFrame(maxEdge) : await shootWithBabylon(runtime, maxEdge);
     if (!frame.dataUrl.startsWith("data:image/jpeg")) throw new Error("The map frame was not a JPEG.");
     return { mime: "image/jpeg" as const, width: frame.width, height: frame.height, dataUrl: frame.dataUrl };
+  }
+  if (method === "record-status") {
+    return redactBridgeData(await requireRecorder(app).status(), secretList);
+  }
+  if (method === "record-load") {
+    if (params.track === undefined) throw new Error("record-load requires a track payload.");
+    const result = await requireRecorder(app).load(params.track, {
+      ...(typeof params.restoreSkyTime === "boolean" ? { restoreSkyTime: params.restoreSkyTime } : {}),
+      ...(typeof params.applySettingsSnapshot === "boolean" ? { applySettingsSnapshot: params.applySettingsSnapshot } : {}),
+    });
+    return redactBridgeData(result, secretList);
+  }
+  if (method === "record-play") {
+    const opts: Record<string, unknown> = {};
+    if (params.mode === "realtime" || params.mode === "fixed-dt") opts.mode = params.mode;
+    if (typeof params.speed === "number" && Number.isFinite(params.speed)) opts.speed = params.speed;
+    if (typeof params.loop === "boolean") opts.loop = params.loop;
+    if (typeof params.fixedDtMs === "number" && Number.isFinite(params.fixedDtMs)) opts.fixedDtMs = params.fixedDtMs;
+    if (typeof params.waitForTiles === "boolean") opts.waitForTiles = params.waitForTiles;
+    if (typeof params.restoreSkyTime === "boolean") opts.restoreSkyTime = params.restoreSkyTime;
+    if (typeof params.applySettingsSnapshot === "boolean") opts.applySettingsSnapshot = params.applySettingsSnapshot;
+    if (typeof params.captureDuringPlayback === "boolean") opts.captureDuringPlayback = params.captureDuringPlayback;
+    if (typeof params.startTimeMs === "number" && Number.isFinite(params.startTimeMs)) opts.startTimeMs = params.startTimeMs;
+    const result = await requireRecorder(app).play(opts);
+    return redactBridgeData(result, secretList);
+  }
+  if (method === "record-step") {
+    const opts: { sampleIndex?: number; timeMs?: number; delta?: number } = {};
+    if (typeof params.sampleIndex === "number" && Number.isFinite(params.sampleIndex)) opts.sampleIndex = params.sampleIndex;
+    if (typeof params.timeMs === "number" && Number.isFinite(params.timeMs)) opts.timeMs = params.timeMs;
+    if (typeof params.delta === "number" && Number.isFinite(params.delta)) opts.delta = params.delta;
+    const result = await requireRecorder(app).step(opts);
+    return redactBridgeData(result, secretList);
+  }
+  if (method === "record-stop") {
+    return redactBridgeData(await requireRecorder(app).stop(), secretList);
   }
   throw new Error(`Unknown agent method ${method}.`);
 }

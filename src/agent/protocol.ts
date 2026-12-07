@@ -13,7 +13,15 @@ export const AGENT_MAX_FRAME_BYTES = 4 * 1024 * 1024;
 export const AGENT_MAX_PEERS = 4;
 
 /** Mutating/capture methods that require explicit action confirmation (`confirm: true`). */
-export const AGENT_ACTION_METHODS: ReadonlySet<string> = new Set(["set-setting", "set-view", "screenshot"]);
+export const AGENT_ACTION_METHODS: ReadonlySet<string> = new Set([
+  "set-setting",
+  "set-view",
+  "screenshot",
+  "record-load",
+  "record-play",
+  "record-step",
+  "record-stop",
+]);
 /** All RPC methods supported by the agent host. */
 export const AGENT_METHODS: ReadonlySet<string> = new Set([
   "settings",
@@ -23,6 +31,11 @@ export const AGENT_METHODS: ReadonlySet<string> = new Set([
   "set-setting",
   "set-view",
   "screenshot",
+  "record-status",
+  "record-load",
+  "record-play",
+  "record-step",
+  "record-stop",
 ]);
 
 export interface AgentHostSummary {
@@ -79,6 +92,38 @@ export function parseAgentRouteParams(route: string, source: URL | Record<string
     return params;
   }
   if (route === "screenshot") return { maxEdge: source.maxEdge ?? 960 };
+  if (route === "record-load") {
+    const params: Record<string, unknown> = {};
+    if (source.track !== undefined) params.track = source.track;
+    if (typeof source.restoreSkyTime === "boolean") params.restoreSkyTime = source.restoreSkyTime;
+    if (typeof source.applySettingsSnapshot === "boolean") params.applySettingsSnapshot = source.applySettingsSnapshot;
+    return params;
+  }
+  if (route === "record-play") {
+    const params: Record<string, unknown> = {};
+    for (const field of [
+      "mode",
+      "speed",
+      "loop",
+      "fixedDtMs",
+      "waitForTiles",
+      "restoreSkyTime",
+      "applySettingsSnapshot",
+      "captureDuringPlayback",
+      "startTimeMs",
+    ]) {
+      if (source[field] !== undefined) params[field] = source[field];
+    }
+    return params;
+  }
+  if (route === "record-step") {
+    const params: Record<string, unknown> = {};
+    for (const field of ["sampleIndex", "timeMs", "delta"]) {
+      if (source[field] !== undefined) params[field] = source[field];
+    }
+    return params;
+  }
+  if (route === "record-stop") return {};
   return {};
 }
 

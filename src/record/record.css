@@ -1,0 +1,183 @@
+/*
+ * The Record tab (src/record/panel.ts) and optional HUD indicator chip.
+ * Scoped under `.foss-earth-record` so lazy CSS order never conflicts with app styles.
+ */
+
+.foss-earth-status-section.foss-earth-record {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.foss-earth-status-section.foss-earth-record > div,
+.foss-earth-status-section.foss-earth-record > section,
+.foss-earth-status-section.foss-earth-record > details {
+  flex-basis: auto;
+}
+
+.foss-earth-record [hidden] {
+  display: none !important;
+}
+
+.foss-earth-record .foss-earth-record__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(128, 128, 128, 0.22);
+}
+
+.foss-earth-record .foss-earth-record__section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.foss-earth-record .foss-earth-record__section-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.foss-earth-record .foss-earth-record__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.foss-earth-record .foss-earth-record__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.1);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.foss-earth-record .foss-earth-record__stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.foss-earth-record .foss-earth-record__stat-label {
+  opacity: 0.72;
+}
+
+.foss-earth-record .foss-earth-record__stat-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+}
+
+.foss-earth-record .foss-earth-record__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.foss-earth-record .foss-earth-record__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.7);
+  flex: 0 0 auto;
+}
+
+.foss-earth-record[data-activity="recording"] .foss-earth-record__dot {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+}
+
+.foss-earth-record[data-activity="recording-paused"] .foss-earth-record__dot,
+.foss-earth-record[data-activity="playing-paused"] .foss-earth-record__dot {
+  background: #f59e0b;
+}
+
+.foss-earth-record[data-activity="playing"] .foss-earth-record__dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+}
+
+.foss-earth-record .foss-earth-record__btn--primary {
+  font-weight: 600;
+}
+
+.foss-earth-record .foss-earth-record__btn--danger {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.foss-earth-record .foss-earth-record__scrubber {
+  width: 100%;
+  margin: 2px 0;
+}
+
+.foss-earth-record .foss-earth-record__field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.foss-earth-record .foss-earth-record__field input[type="number"] {
+  width: 5.2em;
+  text-align: right;
+}
+
+.foss-earth-record .foss-earth-record__checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.foss-earth-record .foss-earth-record__notice {
+  margin: 0;
+  font-size: 12px;
+}
+
+.foss-earth-record .foss-earth-record__error {
+  margin: 0;
+  font-size: 12px;
+  color: #f87171;
+}
+
+:root[data-theme="light"] .foss-earth-record .foss-earth-record__error {
+  color: #b91c1c;
+}
+
+/* Optional HUD bar chip (off by default, visible only while recording/playing). */
+.hud-chip--record {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-chip--record[hidden] {
+  display: none;
+}
+
+.hud-chip--record[data-record-state="recording"] {
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #fecaca;
+}
+
+:root[data-theme="light"] .hud-chip--record[data-record-state="recording"] {
+  color: #991b1b;
+}
+
+.hud-chip--record[data-record-state="playing"] {
+  border-color: rgba(34, 197, 94, 0.65);
+}

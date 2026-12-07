@@ -124,6 +124,7 @@ import { textureReadiness } from "./textureReadiness";
 import { randomId } from "./randomId";
 import { createEarthSceneHost } from "./sceneHost";
 import { createLiveShare } from "../share";
+import { createCameraRecorder, RECORD_TAB_ID, type RecorderHudStatus } from "../record";
 import { createHeadsetPanel } from "./immersive/headsetPanel";
 import { createCameraPanel } from "./cameraPanel";
 import type { HeadsetSession } from "./immersive/headsetSession";
@@ -299,6 +300,14 @@ const liveShareFeature = defineLazyFeature({
   prefetch: "intent",
   tabs: ["host:share"],
   load: () => import("../share/feature"),
+});
+/** Camera recording, playback, and frame/video capture (src/record), fetched when the pointer reaches the Record tab. */
+const cameraRecorderFeature = defineLazyFeature({
+  id: "camera-recorder",
+  label: "camera recording",
+  prefetch: "intent",
+  tabs: ["host:record"],
+  load: () => import("../record/feature"),
 });
 /** The site's GitHub repository, whose latest deploy About names. */
 
@@ -1402,6 +1411,85 @@ export async function createGlobeApp(
   };
   cleanup.push(() => { prepareSceneFrame = null; sceneHost.dispose(); });
   const scenes = sceneHost.controller;
+  // Record: camera track recording, playback, and strict no-duplicate frame/video capture.
+  let recordStorage: Pick<Storage, "getItem" | "setItem"> | null = null;
+  try { recordStorage = window.localStorage; } catch { recordStorage = null; }
+  let recordHudChip: HTMLButtonElement | null = null;
+  const syncRecordHudChip = (status: RecorderHudStatus): void => {
+    if (!status.visible) {
+      if (recordHudChip) {
+        recordHudChip.remove();
+        recordHudChip = null;
+        hudFit?.update();
+      }
+      return;
+    }
+    if (!recordHudChip) {
+      const chip = document.createElement("button");
+      chip.id = "recordHudChip";
+      chip.type = "button";
+      chip.className = "hud-chip hud-chip-button hud-chip--record";
+      chip.title = "Camera recorder status. Click to open the Record tab.";
+      chip.setAttribute("aria-live", "polite");
+      chip.addEventListener("click", () => {
+        options.overlayApiRef?.current?.openOrSelectTab(RECORD_TAB_ID);
+      });
+      if (mapSourceSlot && mapSourceSlot.parentElement === hudBar.element) {
+        hudBar.element.insertBefore(chip, mapSourceSlot);
+      } else {
+        hudBar.element.append(chip);
+      }
+      recordHudChip = chip;
+      hudFit?.update();
+    }
+    if (recordHudChip.textContent !== status.label) recordHudChip.textContent = status.label;
+    const nextState = status.activity === "recording" || status.activity === "recording-paused"
+      ? "recording"
+      : status.activity === "playing" || status.activity === "playing-paused"
+        ? "playing"
+        : "idle";
+    if (recordHudChip.dataset.recordState !== nextState) recordHudChip.dataset.recordState = nextState;
+    recordHudChip.setAttribute("aria-label", `Camera recorder: ${status.label}`);
+  };
+  const cameraRecorder = createCameraRecorder({
+    ports: {
+      window,
+      settings,
+      appBuild: __SOURCE_VERSION__,
+      rendererMode: () => runtime.renderer.mode,
+      getCanvas: () => runtime.engine.getRenderingCanvas?.() ?? canvas,
+      getFps: () => typeof runtime.engine.getFps === "function" ? runtime.engine.getFps() : null,
+      isStreamingTiles: () => runtime.isStreamingTiles?.() ?? false,
+      captureCamera: () => runtime.captureNavigationSnapshot(),
+      restoreCamera: snapshot => runtime.restoreNavigationSnapshot(snapshot),
+      getViewState: () => runtime.getViewState(),
+      setViewState: partial => runtime.setViewState(partial),
+      requestRender: () => runtime.requestRender(),
+      getSkyEnvironment: () => runtime.sky?.getEnvironment?.() ?? null,
+      subscribeAfterRender(listener) {
+        const observer = runtime.scene.onAfterRenderObservable.add(() => listener());
+        return () => { runtime.scene.onAfterRenderObservable.remove(observer); };
+      },
+      subscribeEndFrame(listener) {
+        const observable = runtime.engine.onEndFrameObservable;
+        if (!observable) {
+          const observer = runtime.scene.onAfterRenderObservable.add(() => listener());
+          return () => { runtime.scene.onAfterRenderObservable.remove(observer); };
+        }
+        const observer = observable.add(() => listener());
+        return () => { observable.remove(observer); };
+      },
+      nowMs: () => browser.clock.nowMs(),
+      storage: recordStorage,
+    },
+    load: () => cameraRecorderFeature.load(),
+    onHudStatus: syncRecordHudChip,
+  });
+  cleanup.push(() => {
+    cameraRecorder.dispose();
+    recordHudChip?.remove();
+    recordHudChip = null;
+  });
   // Share: someone far away follows this screen, drawn natively on their device.
   const liveShare = createLiveShare({
     app: {
@@ -1417,12 +1505,13 @@ export async function createGlobeApp(
       },
       overlay: () => options.overlayApiRef?.current ?? null,
       googleApiKey: () => options.googleApiKey?.trim() || null,
-      agent: { settings, runtime, diagnostics },
+      agent: { settings, runtime, diagnostics, recorder: cameraRecorder.agent },
     },
     load: () => liveShareFeature.load(),
   });
   cleanup.push(() => liveShare.dispose());
   hostTabs.push({ id: "host:share", label: "Share", element: liveShare.element });
+  hostTabs.push({ id: RECORD_TAB_ID, label: "Record", element: cameraRecorder.element });
   const scenesPanel = sceneHost.panel;
   const offSceneLog = connectSceneLog(scenes, gameLog);
   cleanup.push(offSceneLog);
@@ -1707,7 +1796,7 @@ export async function createGlobeApp(
 
   // The dev agent page is a separate module. It reads this, and only while Vite is serving.
   if (import.meta.env.DEV) {
-    const agentHost = { settings, runtime, diagnostics };
+    const agentHost = { settings, runtime, diagnostics, recorder: cameraRecorder.agent };
     const agentRoot = globalThis as { __fossEarthAgentHost?: typeof agentHost };
     agentRoot.__fossEarthAgentHost = agentHost;
     cleanup.push(() => { if (agentRoot.__fossEarthAgentHost === agentHost) delete agentRoot.__fossEarthAgentHost; });
@@ -1757,6 +1846,7 @@ export async function createGlobeApp(
       if (tabId === "dev") dev.tab?.onOpenChange(visible);
       if (tabId === "controls" && visible) showGamepadEditor();
       if (tabId === "host:share" && visible) liveShare.shown();
+      if (tabId === RECORD_TAB_ID && visible) cameraRecorder.shown();
       if (tabId === "scenes") scenesPanel.setShown(visible);
       if (tabId === "about" && visible) for (const listener of [...aboutShown]) listener();
       if (tabId === "location") {

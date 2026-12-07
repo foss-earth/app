@@ -2,7 +2,7 @@
 
 import { afterEach, expect, it } from "vitest";
 import { createSettingsRegistry, type ParameterSpec } from "@g-ai/3d-ui/settings";
-import { handleAgentCall, resetAgentConsoleTap } from "./agentBridgeHost.ts";
+import { handleAgentCall, resetAgentConsoleTap, type ExposedAgentApp } from "./agentBridgeHost.ts";
 
 const KEY = "AIzaSyA1234567890123456789012";
 
@@ -55,7 +55,7 @@ function publish() {
     trail: { steps: () => [{ ms: 4, text: `saw ${KEY}` }] },
   };
   (globalThis as { __fossEarthAgentHost?: unknown }).__fossEarthAgentHost = { settings, runtime, diagnostics };
-  return { settings, runtime };
+  return { settings, runtime, diagnostics };
 }
 
 afterEach(() => {
@@ -104,3 +104,59 @@ it("redacts diagnostics text and uses the capture hook for a frame", async () =>
   await expect(handleAgentCall("screenshot", { maxEdge: 320 })).resolves.toMatchObject({ width: 320, mime: "image/jpeg" });
   expect(runtime.captureFrame).toBeTypeOf("function");
 });
+
+it("dispatches camera recorder RPC methods (record-status, record-load, record-play, record-step, record-stop)", async () => {
+  const { settings, runtime, diagnostics } = publish();
+  const baseStatus = {
+    activity: "idle" as const,
+    hasTrack: false,
+    sampleCount: 0,
+    durationMs: 0,
+    playbackTimeMs: 0,
+    playbackSampleIndex: 0,
+    renderedFrames: 0,
+    capturedFrames: 0,
+    error: null,
+  };
+  let status = { ...baseStatus };
+  const calls: string[] = [];
+  const recorderApp: ExposedAgentApp = {
+    settings,
+    runtime,
+    diagnostics,
+    recorder: {
+      async status() { calls.push("status"); return status; },
+      async load(_input, opts) {
+        calls.push(`load:${String(opts?.restoreSkyTime)}`);
+        status = { ...status, hasTrack: true, sampleCount: 3, durationMs: 200 };
+        return status;
+      },
+      async play(opts) {
+        calls.push(`play:${String(opts?.mode)}`);
+        status = { ...status, activity: "playing" };
+        return status;
+      },
+      async step(opts) {
+        calls.push(`step:${String(opts.sampleIndex ?? opts.timeMs ?? opts.delta)}`);
+        status = { ...status, playbackSampleIndex: opts.sampleIndex ?? 1 };
+        return { sample: { i: status.playbackSampleIndex, tMs: 100 }, status };
+      },
+      async stop() {
+        calls.push("stop");
+        status = { ...status, activity: "idle" };
+        return status;
+      },
+    },
+  };
+
+  await expect(handleAgentCall("record-status", {}, recorderApp)).resolves.toMatchObject({ activity: "idle", hasTrack: false });
+  await expect(handleAgentCall("record-load", {}, recorderApp)).rejects.toThrow(/track payload/i);
+  await expect(handleAgentCall("record-load", { track: { schema: "foss-earth.camera-track" }, restoreSkyTime: true }, recorderApp))
+    .resolves.toMatchObject({ hasTrack: true, sampleCount: 3 });
+  await expect(handleAgentCall("record-play", { mode: "fixed-dt", fixedDtMs: 50 }, recorderApp))
+    .resolves.toMatchObject({ activity: "playing" });
+  await expect(handleAgentCall("record-step", { sampleIndex: 2 }, recorderApp))
+    .resolves.toMatchObject({ sample: { i: 2 }, status: { playbackSampleIndex: 2 } });
+  await expect(handleAgentCall("record-stop", {}, recorderApp))
+    .resolves.toMatchObject({ activity: "idle" });
+  expect(calls).toEqual(["status", "load:true", "play:fixed-dt", "step:2", "stop"]);

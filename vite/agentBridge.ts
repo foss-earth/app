@@ -10,7 +10,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Connect, HtmlTagDescriptor, Plugin } from "vite";
-import { AGENT_ACTION_METHODS, AGENT_METHODS, parseAgentRouteParams } from "../src/agent/protocol.ts";
+import { AGENT_ACTION_METHODS, AGENT_MAX_FRAME_BYTES, AGENT_METHODS, parseAgentRouteParams } from "../src/agent/protocol.ts";
 import { isSensitiveSettingId, redactBridgeData, redactPageUrl } from "../src/agent/redact.ts";
 
 export const AGENT_PREFIX = "/__foss-earth/agent";
@@ -497,7 +497,8 @@ async function run(req: IncomingMessage, res: ServerResponse, next: Connect.Next
   if (AGENT_ACTION_METHODS.has(route) && method !== "POST") throw new AgentBridgeError("Method not allowed.", 405);
   if (!AGENT_ACTION_METHODS.has(route) && method !== "GET") throw new AgentBridgeError("Method not allowed.", 405);
 
-  const body = method === "POST" ? await readJson(req, 64_000) : {};
+  const bodyLimit = route === "record-load" ? AGENT_MAX_FRAME_BYTES : 64_000;
+  const body = method === "POST" ? await readJson(req, bodyLimit) : {};
   if (AGENT_ACTION_METHODS.has(route)) assertAction(relay, access.loopback, body);
   const requested = method === "GET" ? url.searchParams.get("client") ?? undefined : typeof body.client === "string" ? body.client : undefined;
   const client = relay.select(requested || undefined);
