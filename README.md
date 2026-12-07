@@ -65,8 +65,9 @@ it can share memory. `FOSS_EARTH_DEV_HTTPS=off` keeps plain HTTP. That page has
 neither, and `crypto.randomUUID` is missing there. `randomId` in
 `src/app/randomId.ts` uses `crypto.getRandomValues` instead, and startup depends
 on that. The other commands are `npm run typecheck`,
-`npm run lint`, `npm test`, `npm run build` (output in `dist/`, built for the
-`/app/` route) and `npm run preview`.
+`npm run lint`, `npm test`, `npm run check:cold-start` (verifies instant boot-terminal paint and
+single-navigation cold start with `--force` and zero `504` reloads), `npm run build`
+(output in `dist/`, built for the `/app/` route) and `npm run preview`.
 
 For local-only development use `npm run dev -- --host localhost`. HTTPS setup
 requires `openssl`; startup fails clearly if a certificate cannot be created.

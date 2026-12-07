@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
  * Cold-start dev-server browser check for FOSS Earth.
- * Starts Vite with an empty optimizer cache on an ephemeral loopback port,
- * opens /app/ immediately in headless Chrome, and asserts the app loads cleanly
- * on the first navigation without 504 Outdated Optimize Dep responses,
- * boot-terminal failures, or automatic Vite reloads.
+ * Launches headless Chrome first, starts Vite with an empty optimizer cache
+ * (`--force`) on an ephemeral loopback port, navigates to /app/ immediately
+ * while Vite is still scanning/bundling dependencies, and asserts:
+ * - the boot terminal appears promptly (no multi-second blank white screen),
+ * - the boot terminal surfaces live dev-server startup status + loading bar,
+ * - the app loads cleanly on the first navigation without 504 Outdated Optimize Dep
+ *   responses, boot-terminal failures, or automatic Vite re-optimization reloads.
  */
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -17,6 +20,7 @@ const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const DEFAULT_TIMEOUT_MS = 45_000;
 export const DEFAULT_SETTLE_MS = 2_500;
+export const MAX_BOOT_VISIBLE_MS = 1_000;
 
 function utcStamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
@@ -63,24 +67,53 @@ export function assertColdStartClean(observed) {
   if ((observed?.viteReoptimizations?.length ?? 0) > 0) problems.push(`Vite re-optimized dependencies mid-load (${observed.viteReoptimizations.length} time(s)): ${observed.viteReoptimizations.join(' | ')}`);
   if ((observed?.vitePreTransformErrors?.length ?? 0) > 0) problems.push(`Vite logged ${observed.vitePreTransformErrors.length} missing optimized dep pre-transform error(s).`);
   if ((observed?.pageExceptions?.length ?? 0) > 0) problems.push(`Observed ${observed.pageExceptions.length} uncaught page exception(s): ${observed.pageExceptions[0]}`);
+  if (observed?.requireDevStatus && !observed?.devStartupObserved) {
+    problems.push('Boot terminal did not display dev-server startup status and active loading bar while Vite optimized dependencies.');
+  }
+  const maxBootVisibleMs = observed?.maxBootVisibleMs ?? MAX_BOOT_VISIBLE_MS;
+  if (typeof observed?.bootVisibleMs === 'number' && observed.bootVisibleMs > maxBootVisibleMs) {
+    problems.push(`Boot terminal took ${observed.bootVisibleMs} ms to appear (expected <= ${maxBootVisibleMs} ms; HTML TTFB ${observed?.htmlTtfbMs ?? 'unknown'} ms).`);
+  }
   if (problems.length > 0) throw new Error(`Cold start failed:\n- ${problems.join('\n- ')}`);
 }
 
 const BOOT_OBSERVER_SCRIPT = `(() => {
-  let reported = false;
+  let reportedFail = false;
+  let reportedVisible = false;
+  let lastDevSig = "";
   const check = () => {
     const boot = document.getElementById("foss-earth-boot");
-    if (!reported && boot?.hasAttribute("data-failed")) {
-      reported = true;
+    if (!boot) return;
+    if (!reportedVisible) {
+      reportedVisible = true;
+      const nav = performance.getEntriesByType("navigation")[0];
+      const ttfbMs = nav ? Math.round(nav.responseStart - nav.requestStart) : null;
+      console.info("[COLD-START-BOOT-VISIBLE]", JSON.stringify({ ttfbMs }));
+    }
+    if (!reportedFail && boot.hasAttribute("data-failed")) {
+      reportedFail = true;
       const lines = [...boot.querySelectorAll("li")].map(li => li.textContent?.trim() ?? "");
       console.error("[COLD-START-BOOT-FAILED]", JSON.stringify(lines));
+    }
+    const devLine = boot.querySelector('li[data-id="dev"]')?.textContent?.trim() ?? "";
+    const bar = boot.querySelector(".fe-boot__bar");
+    const busy = Boolean(bar?.hasAttribute("data-busy"));
+    const progress = Number(bar?.getAttribute("aria-valuenow") ?? 0);
+    const note = boot.querySelector(".fe-boot__note")?.textContent?.trim() ?? "";
+    if (devLine) {
+      const sig = JSON.stringify({ devLine, busy, progress, note });
+      if (sig !== lastDevSig) {
+        lastDevSig = sig;
+        console.info("[COLD-START-DEV-STATUS]", sig);
+      }
     }
   };
   new MutationObserver(check).observe(document, {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["data-failed"],
+    characterData: true,
+    attributeFilter: ["data-failed", "data-busy", "aria-valuenow"],
   });
   window.addEventListener("error", (event) => {
     if (event.target instanceof HTMLScriptElement) {
@@ -103,7 +136,6 @@ export async function runColdStartCheck(options) {
   process.env.FOSS_EARTH_DEV_GKEY = 'off';
   process.env.FOSS_EARTH_AGENT_BRIDGE = 'off';
 
-  const startedAt = Date.now();
   const viteReoptimizations = [];
   const vitePreTransformErrors = [];
   const viteErrors = [];
@@ -126,9 +158,13 @@ export async function runColdStartCheck(options) {
 
   let server = null;
   let chrome = null;
+  let startedAt = Date.now();
+  let navStartedAt = Date.now();
   const observed = {
     ready: false,
     readyMs: null,
+    bootVisibleMs: null,
+    htmlTtfbMs: null,
     navigations: 0,
     http504s: [],
     httpErrors: [],
@@ -136,28 +172,17 @@ export async function runColdStartCheck(options) {
     scriptErrors: [],
     bootError: null,
     pageExceptions: [],
+    devStartupObserved: false,
+    devStartupSnapshots: [],
+    requireDevStatus: true,
     viteReoptimizations,
     vitePreTransformErrors,
     viteErrors,
-    initialOptimizedDeps: [],
     finalOptimizedDeps: [],
   };
 
   try {
-    server = await createServer({
-      configFile: path.join(APP_ROOT, 'vite.config.ts'),
-      configLoader: 'native',
-      root: APP_ROOT,
-      cacheDir,
-      customLogger,
-      server: { host: '127.0.0.1', port: 0, strictPort: false },
-    });
-    await server.listen();
-    const address = server.httpServer?.address();
-    if (!address || typeof address === 'string') throw new Error('Vite server did not bind to an IPv4 port.');
-    const origin = `http://127.0.0.1:${address.port}`;
-    const appUrl = `${origin}/app/`;
-
+    // Launch Chrome BEFORE Vite starts so the first navigation hits Vite right in the middle of cold-start optimization.
     chrome = await openHeadlessChrome(profileDir, options.binary, [
       '--window-size=1200,800',
       '--proxy-server=http://127.0.0.1:9',
@@ -173,6 +198,22 @@ export async function runColdStartCheck(options) {
     await chrome.send('Runtime.enable', {}, sessionId);
     await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: BOOT_OBSERVER_SCRIPT }, sessionId);
 
+    startedAt = Date.now();
+    server = await createServer({
+      configFile: path.join(APP_ROOT, 'vite.config.ts'),
+      configLoader: 'native',
+      root: APP_ROOT,
+      cacheDir,
+      customLogger,
+      optimizeDeps: { force: true },
+      server: { host: '127.0.0.1', port: 0, strictPort: false },
+    });
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw new Error('Vite server did not bind to an IPv4 port.');
+    const origin = `http://127.0.0.1:${address.port}`;
+    const appUrl = `${origin}/app/`;
+
     chrome.onEvent(message => {
       if (message.sessionId !== sessionId) return;
       const { method, params } = message;
@@ -187,14 +228,30 @@ export async function runColdStartCheck(options) {
         }
       } else if (method === 'Runtime.consoleAPICalled') {
         const text = params.args.map(arg => arg.value ?? arg.description ?? '').join(' ');
-        if (text.includes('[COLD-START-BOOT-FAILED]')) observed.bootFailures.push(text.replace('[COLD-START-BOOT-FAILED]', '').trim());
+        if (text.includes('[COLD-START-BOOT-VISIBLE]') && observed.bootVisibleMs === null) {
+          observed.bootVisibleMs = Date.now() - navStartedAt;
+          try {
+            const payload = JSON.parse(text.replace('[COLD-START-BOOT-VISIBLE]', '').trim());
+            if (typeof payload.ttfbMs === 'number') observed.htmlTtfbMs = payload.ttfbMs;
+          } catch { /* ignore malformed diagnostic line */ }
+        } else if (text.includes('[COLD-START-BOOT-FAILED]')) observed.bootFailures.push(text.replace('[COLD-START-BOOT-FAILED]', '').trim());
         else if (text.includes('[COLD-START-SCRIPT-ERROR]')) observed.scriptErrors.push(text.replace('[COLD-START-SCRIPT-ERROR]', '').trim());
+        else if (text.includes('[COLD-START-DEV-STATUS]')) {
+          try {
+            const snap = JSON.parse(text.replace('[COLD-START-DEV-STATUS]', '').trim());
+            observed.devStartupSnapshots.push(snap);
+            if (snap.devLine?.includes('Waiting for dev server') && snap.busy && snap.progress > 0 && snap.note) {
+              observed.devStartupObserved = true;
+            }
+          } catch { /* ignore malformed diagnostic line */ }
+        }
       } else if (method === 'Runtime.exceptionThrown') {
         const desc = params.exceptionDetails.exception?.description ?? params.exceptionDetails.text ?? 'Unknown exception';
         observed.pageExceptions.push(desc.split('\n')[0]);
       }
     });
 
+    navStartedAt = Date.now();
     await chrome.send('Page.navigate', { url: appUrl }, sessionId);
 
     const deadline = Date.now() + options.timeoutMs;
@@ -264,8 +321,11 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   const report = await runColdStartCheck(options);
   console.log(JSON.stringify({
     status: report.status,
+    htmlTtfbMs: report.observed.htmlTtfbMs,
+    bootVisibleMs: report.observed.bootVisibleMs,
     readyMs: report.observed.readyMs,
     navigations: report.observed.navigations,
+    devStartupObserved: report.observed.devStartupObserved,
     http504s: report.observed.http504s.length,
     httpErrors: report.observed.httpErrors.length,
     bootFailures: report.observed.bootFailures.length,

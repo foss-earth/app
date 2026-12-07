@@ -30,6 +30,8 @@ describe('dev cold-start check options', () => {
 describe('assertColdStartClean', () => {
   const clean = () => ({
     ready: true,
+    bootVisibleMs: 85,
+    htmlTtfbMs: 32,
     navigations: 1,
     http504s: [],
     httpErrors: [],
@@ -38,13 +40,15 @@ describe('assertColdStartClean', () => {
     viteReoptimizations: [],
     vitePreTransformErrors: [],
     pageExceptions: [],
+    devStartupObserved: true,
+    requireDevStatus: true,
   });
 
-  it('accepts a single-navigation cold start with no errors or reloads', () => {
+  it('accepts a single-navigation cold start with prompt boot screen, dev startup feedback, and no errors or reloads', () => {
     expect(() => assertColdStartClean(clean())).not.toThrow();
   });
 
-  it('flags 504 Outdated Optimize Dep, boot terminal failures, reloads, and re-optimizations', () => {
+  it('flags 504 Outdated Optimize Dep, boot terminal failures, reloads, re-optimizations, slow boot paint, and missing dev startup status', () => {
     expect(() => assertColdStartClean({ ...clean(), navigations: 3 })).toThrow(/Expected 1 navigation/);
     expect(() => assertColdStartClean({ ...clean(), http504s: ['504 Outdated Optimize Dep /deps/x.js'] })).toThrow(/504/);
     expect(() => assertColdStartClean({ ...clean(), bootFailures: ['["The app could not download."]'] })).toThrow(/Boot terminal/);
@@ -52,5 +56,7 @@ describe('assertColdStartClean', () => {
     expect(() => assertColdStartClean({ ...clean(), vitePreTransformErrors: ['missing dep'] })).toThrow(/pre-transform/);
     expect(() => assertColdStartClean({ ...clean(), pageExceptions: ['TypeError: boom'] })).toThrow(/exception/);
     expect(() => assertColdStartClean({ ...clean(), ready: false })).toThrow(/ready state/);
+    expect(() => assertColdStartClean({ ...clean(), devStartupObserved: false })).toThrow(/dev-server startup status/);
+    expect(() => assertColdStartClean({ ...clean(), bootVisibleMs: 2400, htmlTtfbMs: 2350 })).toThrow(/2400 ms to appear/);
   });
 });
