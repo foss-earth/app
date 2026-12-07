@@ -53,6 +53,7 @@
     "check:implementation": "npm run lint && npm test && npm run test:browser-assertions && npm run build",
     "test:browser-assertions": "node --test --test-concurrency=1 scripts/validation/browser-functional.test.mjs",
     "check:browser": "node scripts/validation/browser-functional.mjs",
+    "check:cold-start": "node scripts/validation/dev-cold-start.mjs",
     "check:headset": "node scripts/validation/headset-emulator.mjs"
   },
   "dependencies": {

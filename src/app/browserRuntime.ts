@@ -12,7 +12,7 @@ import { type RendererMode, type ReadinessPolicy, type ReadinessTimers } from "@
 import { observeResourceTiming, readHeapBytes } from "@foss-earth/renderer/browser";
 import { createMemorySource, createNetworkSource } from "@foss-earth/renderer/profiling";
 import { ecefToGeodetic, retryDelayMs, type TerrainLoaderLimits } from "@foss-earth/engine";
-import { createMapCache, mapCacheLimits, createGroundBvhPreparer, type GroundBvhWorkerPort, type AtlasImageryWorkerPort, type BoundedAtlasImageryLoaderOptions, type TerrainDecodeWorkerPort, type TerrainMeshWorkerPort, type TerrainMeshWorkerPoolStats, type HeightBatchWorkerPort, type VectorDecodeWorkerPort } from "@foss-earth/engine/browser";
+import { createMapCache, mapCacheLimits, createGroundBvhPreparer, type GroundBvhWorkerPort, type AtlasImageryWorkerPort, type BoundedAtlasImageryLoaderOptions, type TerrainDecodeWorkerPort, type TerrainMeshWorkerPort, type TerrainMeshWorkerPoolStats, type HeightBatchWorkerPort, type VectorDecodeWorkerPort, type CoastlineSdfWorkerPort } from "@foss-earth/engine/browser";
 import { createBrowserGlobeBindings, loadBrowserGlobeGoogleProviders, type BrowserGlobeGoogleProviders } from "@foss-earth/engine/browser-globe";
 import { createTerrainLightingAdapter, createGroundAcceleration, type GroundAcceleration, type GlobeRuntimeOptions } from "@foss-earth/engine/babylon";
 import { createGlobeRuntimeBudgets, type WasmCoreId, type WasmCorePlan } from "@foss-earth/engine/settings";
@@ -66,6 +66,8 @@ export interface EarthBrowserRuntimeOptions extends EarthSelections {
   createVectorDecodeWorker?(): VectorDecodeWorkerPort | null;
   /** The most vector decode workers at once. */
   vectorDecodeWorkers?(): number;
+  /** A coastline distance-field worker, created on first use; null: the fields are computed on the page. */
+  createCoastlineWorker?(): CoastlineSdfWorkerPort | null;
   framePreparation?: GlobeRuntimeOptions["framePreparation"];
   /** Evaluates the sky away from the page; absent or null, the page evaluates it as it always has. The sky owns and disposes it. */
   createSkyEvaluator?(): SkyEvaluator | null;
@@ -245,6 +247,7 @@ export async function createEarthBrowserRuntime(canvas: HTMLCanvasElement, optio
       createTerrainMeshWorker: options.createTerrainMeshWorker, terrainMeshWorkers: options.terrainMeshWorkers,
       createTerrainHeightWorker: options.createTerrainHeightWorker,
       createVectorDecodeWorker: options.createVectorDecodeWorker, vectorDecodeWorkers: options.vectorDecodeWorkers,
+      createCoastlineWorker: options.createCoastlineWorker,
       createCanvas, decode: (bytes, mimeType) => createImageBitmap(new Blob([
         new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength),
       ], { type: mimeType }), { colorSpaceConversion: "default", premultiplyAlpha: "none" }),

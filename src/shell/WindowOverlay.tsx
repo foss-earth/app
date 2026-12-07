@@ -120,9 +120,9 @@ export interface WindowOverlayProps<TabId extends string = never> {
   settingsSections?: readonly PanelSection[];
   /** Adds the Component execution tab: the startup WASM selection and what each converted core actually ran. */
   wasmSections?: readonly PanelSection[];
-  /** The toolbar, theme and what the interface shows, in an Interface tab. */
+  /** The toolbar, theme, type and what the UI shows, in a UI tab. */
   interfaceSections?: readonly PanelSection[];
-  /** Theme and window controls, drawn above the Interface tab's sections. */
+  /** Theme, text and window controls, drawn above the UI tab's sections. */
   interfaceLead?: HTMLElement;
   /** Place-lookup limits, drawn under the Location form. */
   locationSearchSection?: PanelSection;
@@ -297,7 +297,7 @@ export function WindowOverlay<TabId extends string = never>({
   };
   const sectionLabels: Record<SectionTabId, string> = {
     controls: "Controls",
-    interface: "Interface",
+    interface: "UI",
     settings: "Settings",
     wasm: "Component execution",
   };

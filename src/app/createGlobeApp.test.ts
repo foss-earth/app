@@ -802,7 +802,7 @@ describe("createGlobeApp smoke behavior", () => {
     expect(logged()).not.toContain("Fallback mode active");
   });
 
-  it("splits its sections between the Controls, Interface, Renderer and Settings tabs, with About a tab of its own", async () => {
+  it("splits its sections between the Controls, UI, Renderer and Settings tabs, with About a tab of its own", async () => {
     const { app } = await createAppUnderTest();
 
     expect(app.controlsSections.map(({ id, title, defaultOpen }) => [id, title, defaultOpen])).toEqual([
@@ -825,8 +825,12 @@ describe("createGlobeApp smoke behavior", () => {
     expect(controls("touch")).toEqual(expect.arrayContaining(["input.touch.orbitRate", "input.touch.panRate", "input.touch.zoomExponent"]));
     expect(controls("controller")).toContain("input.gamepad.deadzone");
     expect(app.interfaceSections.map(({ id, title }) => [id, title])).toEqual([["compass", "Compass"], ["toolbar", "Toolbar"], ["position", "Position readout"], ["log", "Log"]]);
-    expect(app.interfaceLead.querySelector("[data-settings-section=\"interface/theme\"]")).not.toBeNull();
-    expect(app.interfaceLead.querySelector("[data-settings-section=\"interface/windows\"]")).not.toBeNull();
+    expect([...app.interfaceLead.querySelectorAll("[data-settings-section]")].map(element => element.getAttribute("data-settings-section"))).toEqual([
+      "interface/theme", "interface/text", "interface/windows",
+    ]);
+    expect([...app.interfaceLead.querySelectorAll("[data-settings-section=\"interface/text\"] [data-parameter]")].map(element => element.getAttribute("data-parameter"))).toEqual([
+      "interface.text.font", "interface.text.size", "interface.padding.scale",
+    ]);
     expect([app.locationSearchSection.id, app.locationSearchSection.title, app.locationSearchSection.defaultOpen]).toEqual(["search", "Search", false]);
     expect([...app.locationSearchSection.element.querySelectorAll("[data-parameter]")].map(element => element.getAttribute("data-parameter"))).toEqual([
       "search.cacheDuration", "search.cacheEntries", "search.timeout",
@@ -872,7 +876,7 @@ describe("createGlobeApp smoke behavior", () => {
     expect(performance.querySelector(".foss-earth-parameter-section__toggle")).not.toBeNull();
   });
 
-  it("offers the toolbar buttons for fitting until one is hidden in Interface → Toolbar, and remembers it", async () => {
+  it("offers the toolbar buttons for fitting until one is hidden in UI → Toolbar, and remembers it", async () => {
     const first = await createAppUnderTest();
     for (const id of ["helpButton", "settingsButton", "themeButton"]) {
       expect(first.root.querySelector<HTMLElement>(`#${id}`)!.hidden).toBe(false);

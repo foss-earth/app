@@ -40,11 +40,11 @@ html, body, #root {
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
-  padding: 12px 14px;
+  padding: calc(12px * var(--ui-padding-scale, 1)) calc(14px * var(--ui-padding-scale, 1));
   display: grid;
   gap: 10px;
   align-content: start;
-  font: 13px/1.45 system-ui, sans-serif;
+  font: calc(13px * var(--ui-font-scale, 1))/1.45 var(--ui-font, system-ui, sans-serif);
 }
 
 .viewer-experiment p { margin: 0; }
@@ -59,7 +59,7 @@ html, body, #root {
 .viewer-experiment select,
 .viewer-experiment button {
   min-height: 28px;
-  padding: 4px 12px;
+  padding: calc(4px * var(--ui-padding-scale, 1)) calc(12px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.32);
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.35);

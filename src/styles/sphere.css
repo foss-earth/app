@@ -6,8 +6,8 @@
   /* Under the windows (10): a phone's grip is mid-bottom, where this button is. */
   z-index: 9;
   min-height: 48px;
-  padding: 12px 24px;
-  font: 600 16px/1.2 system-ui, sans-serif;
+  padding: calc(12px * var(--ui-padding-scale, 1)) calc(24px * var(--ui-padding-scale, 1));
+  font: 600 calc(16px * var(--ui-font-scale, 1))/1.2 var(--ui-font, system-ui, sans-serif);
   pointer-events: auto;
 }
 

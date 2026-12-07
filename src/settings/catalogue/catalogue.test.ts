@@ -71,7 +71,7 @@ describe("FOSS Earth's catalogue", () => {
     expect(localStorage.getItem("foss-earth.theme")).toBe("light");
   });
 
-  it("gives every toolbar chip one three-way control in Interface → Toolbar", () => {
+  it("gives every toolbar chip one three-way control in UI → Toolbar", () => {
     const settings = getAppSettings();
     const ids = [
       ...TOOLBAR_BUTTONS.map(([button]) => `interface.toolbar.${button}`),

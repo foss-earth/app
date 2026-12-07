@@ -89,8 +89,9 @@ it("serves linked source live across hosts and resolves its dependencies from Ea
     // A dependency the optimizer has named but not written yet must not throw.
     const pending = await resolve("pending-dep", uiFile);
     expect(pending?.id).toBe(normalizePath(path.join(host, "node_modules/.vite/deps/pending-dep.js")));
-    expect(server.config.optimizeDeps.exclude).toEqual(expect.arrayContaining(["foss-earth", "@g-ai/3d-ui"]));
-    expect(server.config.optimizeDeps.exclude).not.toContain("react");
+    expect(server.config.optimizeDeps.exclude ?? []).not.toContain("foss-earth");
+    expect(server.config.optimizeDeps.exclude ?? []).not.toContain("@g-ai/3d-ui");
+    expect(server.config.optimizeDeps.exclude ?? []).not.toContain("react");
     expect(server.config.server.fs.allow).toEqual(expect.arrayContaining([host, earth, ui]));
 
     // CSS @imports use Vite's separate resolver, whose conditions omit "source".
@@ -188,3 +189,72 @@ it("leaves the optimizer's version off linked source, which changes under one ve
     rmSync(scratch, { recursive: true, force: true });
   }
 }, 10_000);
+
+it("discovers third-party deps inside linked source during initial cold startup scan", async () => {
+  // Putting linked packages in optimizeDeps.exclude caused Vite's startup
+  // dependency scanner to skip them, leaving every third-party dep they import
+  // undiscovered until the first browser load (triggering 504 Outdated Optimize
+  // Dep, boot-terminal failures, and automatic full-page reload loops).
+  const scratch = scratchFolder();
+  const host = path.join(scratch, "host");
+  const earth = path.join(scratch, "earth");
+  const ui = path.join(scratch, "ui");
+  write(path.join(host, "package.json"), { name: "cold-start-fixture", type: "module" });
+  write(path.join(host, "index.html"), '<!doctype html><script type="module" src="/src/main.ts"></script>');
+  write(path.join(host, "src/main.ts"), 'export * from "foss-earth";');
+  write(path.join(earth, "package.json"), {
+    name: "foss-earth", type: "module", exports: { ".": "./src/index.ts" },
+    dependencies: { "@g-ai/3d-ui": "file:../ui", "jpeg-js": "1.0.0", "lazy-dep": "1.0.0" },
+  });
+  write(path.join(earth, "src/index.ts"), 'export * from "@g-ai/3d-ui"; export const loadLazy = () => import("lazy-dep");');
+  write(path.join(ui, "package.json"), {
+    name: "@g-ai/3d-ui", type: "module", exports: { ".": { source: "./src/index.ts", import: "./dist/index.js" } },
+  });
+  write(path.join(ui, "src/index.ts"), 'export { decode } from "jpeg-js";');
+  for (const [folder, name, body] of [
+    [path.join(earth, "node_modules/jpeg-js"), "jpeg-js", 'export const decode = "earth-jpeg";'],
+    [path.join(earth, "node_modules/lazy-dep"), "lazy-dep", 'export const lazy = 42;'],
+  ]) {
+    write(path.join(folder, "package.json"), { name, type: "module", exports: "./index.js" });
+    write(path.join(folder, "index.js"), body);
+  }
+  link(earth, path.join(host, "node_modules/foss-earth"));
+  link(ui, path.join(earth, "node_modules/@g-ai/3d-ui"));
+
+  const server = await createServer({
+    configFile: false,
+    root: host,
+    cacheDir: path.join(host, "node_modules", ".vite"),
+    logLevel: "silent",
+    resolve: { conditions: ["source", ...defaultClientConditions], preserveSymlinks: true },
+    server: { middlewareMode: true, hmr: false, fs: { allow: [host] } },
+    plugins: [localSource({ root: earth })],
+  });
+  try {
+    const optimizer = server.environments.client.depsOptimizer;
+    expect(optimizer).toBeDefined();
+    await optimizer!.scanProcessing;
+
+    const knownDeps = () => [...new Set([
+      ...Object.keys(optimizer!.metadata.optimized),
+      ...Object.keys(optimizer!.metadata.discovered),
+    ])].sort();
+
+    // Both static (jpeg-js inside @g-ai/3d-ui) and dynamic (lazy-dep inside foss-earth)
+    // third-party imports must be discovered during initial scan before any request arrives.
+    const beforeRequest = knownDeps();
+    expect(beforeRequest).toEqual(["jpeg-js", "lazy-dep"]);
+    const initialBrowserHash = optimizer!.metadata.browserHash;
+
+    // Serving the entry and linked modules must not discover any late dependencies
+    // or invalidate the optimizer's browser hash.
+    await server.transformRequest("/src/main.ts");
+    await server.transformRequest(`/@fs${normalizePath(path.join(earth, "src/index.ts"))}`);
+    await server.transformRequest(`/@fs${normalizePath(path.join(ui, "src/index.ts"))}`);
+    expect(knownDeps()).toEqual(beforeRequest);
+    expect(optimizer!.metadata.browserHash).toBe(initialBrowserHash);
+  } finally {
+    await server.close();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 15_000);

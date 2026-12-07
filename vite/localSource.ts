@@ -2,11 +2,25 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { normalizePath, searchForWorkspaceRoot, type Plugin } from "vite";
 
+type ExportTarget = string | { [condition: string]: ExportTarget | undefined };
+
 interface Manifest {
   name: string;
+  main?: string;
+  module?: string;
+  source?: string;
   dependencies?: Record<string, string>;
-  exports?: Record<string, string | { source?: string }>;
+  exports?: string | Record<string, ExportTarget>;
 }
+
+interface LinkedPackage {
+  folder: string;
+  exports: Record<string, ExportTarget> | null;
+  mainEntry: string;
+}
+
+const CLIENT_CONDITIONS = ["source", "module", "browser", "development", "import", "default"] as const;
+const SERVER_CONDITIONS = ["source", "module", "node", "development", "import", "default"] as const;
 
 /**
  * The query without the optimizer's `v=` version. Vite gives it to the files of
@@ -20,6 +34,55 @@ function withoutVersion(suffix: string): string {
   const query = suffix.slice(1, hashAt < 0 ? undefined : hashAt);
   const kept = query.split("&").filter(part => !/^v=[\w.-]+$/.test(part)).join("&");
   return (kept ? `?${kept}` : "") + (hashAt < 0 ? "" : suffix.slice(hashAt));
+}
+
+function normalizeExports(exports: Manifest["exports"]): Record<string, ExportTarget> | null {
+  if (!exports) return null;
+  if (typeof exports === "string") return { ".": exports };
+  const keys = Object.keys(exports);
+  if (keys.length === 0) return {};
+  return keys[0].startsWith(".") ? exports : { ".": exports };
+}
+
+function pickExportTarget(entry: ExportTarget | undefined, conditions: readonly string[]): string | null {
+  if (typeof entry === "string") return entry;
+  if (!entry || typeof entry !== "object") return null;
+  for (const condition of conditions) {
+    if (condition in entry) {
+      const picked = pickExportTarget(entry[condition], conditions);
+      if (picked) return picked;
+    }
+  }
+  return null;
+}
+
+function matchExportTarget(exports: Record<string, ExportTarget>, subpath: string, conditions: readonly string[]): string | null {
+  if (Object.hasOwn(exports, subpath)) return pickExportTarget(exports[subpath], conditions);
+  for (const [pattern, entry] of Object.entries(exports)) {
+    const star = pattern.indexOf("*");
+    if (star < 0) continue;
+    const prefix = pattern.slice(0, star);
+    const suffix = pattern.slice(star + 1);
+    if (subpath.length < prefix.length + suffix.length) continue;
+    if (!subpath.startsWith(prefix) || !subpath.endsWith(suffix)) continue;
+    const matched = subpath.slice(prefix.length, suffix.length ? subpath.length - suffix.length : undefined);
+    const picked = pickExportTarget(entry, conditions);
+    if (picked) return picked.replace("*", matched);
+  }
+  return null;
+}
+
+function resolveCanonicalFile(folder: string, target: string): string | null {
+  const candidate = path.resolve(folder, target);
+  let canonical: string;
+  try {
+    canonical = normalizePath(realpathSync(candidate));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  if (canonical.includes("/node_modules/")) return null;
+  return canonical === folder || canonical.startsWith(`${folder}/`) ? canonical : null;
 }
 
 /** Use linked CSS source and serve watched scripts with Earth's installed dependencies. */
@@ -37,20 +100,29 @@ export function localSource(options: { root?: string } = {}): Plugin {
   const roots = [...packages.values()];
   const sourceFile = (file: string) => !file.includes("/node_modules/")
     && roots.some(folder => file === folder || file.startsWith(`${folder}/`));
-  const stylesheetAliases = [...packages].flatMap(([name, folder]) => {
-    const { exports = {} } = JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8")) as Manifest;
-    return Object.entries(exports).flatMap(([subpath, entry]) => {
-      if (!subpath.endsWith(".css") || subpath.includes("*")) return [];
-      const target = typeof entry === "string" ? entry : entry.source;
-      if (!target) return [];
+
+  const linkedPackages = new Map<string, LinkedPackage>();
+  const stylesheetAliases: { find: RegExp; replacement: string }[] = [];
+  for (const [name, folder] of packages) {
+    const pkg = JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8")) as Manifest;
+    const exports = normalizeExports(pkg.exports);
+    linkedPackages.set(name, {
+      folder,
+      exports,
+      mainEntry: pkg.source ?? pkg.module ?? pkg.main ?? "./index.js",
+    });
+    for (const [subpath, entry] of Object.entries(exports ?? {})) {
+      if (!subpath.endsWith(".css") || subpath.includes("*")) continue;
+      const target = pickExportTarget(entry, CLIENT_CONDITIONS);
+      if (!target) continue;
       const id = name + subpath.slice(1);
       const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return [{
+      stylesheetAliases.push({
         find: new RegExp(`^${escaped}(?=[?#]|$)`),
         replacement: normalizePath(realpathSync(path.resolve(folder, target))),
-      }];
-    });
-  });
+      });
+    }
+  }
   let serving = false;
 
   return {
@@ -63,10 +135,15 @@ export function localSource(options: { root?: string } = {}): Plugin {
       // in development and builds, selecting current CSS from the checkout.
       const resolve = { alias: stylesheetAliases };
       if (!serving) return { resolve };
+      // Do not put linked packages in optimizeDeps.exclude: Vite's startup
+      // dependency scanner marks excluded packages external without crawling
+      // them, hiding every third-party dependency they import until the first
+      // browser load triggers mid-load re-optimization and 504/reload loops.
+      // Resolving linked exports directly to canonical checkout paths outside
+      // node_modules keeps them out of the optimizer while letting the initial
+      // scan discover all of their dependencies up front.
       return {
         resolve,
-        // Preserved symlink paths otherwise look like installed dependencies to the optimizer.
-        optimizeDeps: { exclude: [...packages.keys()] },
         server: { fs: { allow: [
           ...(config.server?.fs?.allow ? [] : [searchForWorkspaceRoot(path.resolve(config.root ?? "."))]),
           ...roots,
@@ -76,9 +153,24 @@ export function localSource(options: { root?: string } = {}): Plugin {
     async resolveId(id, importer, resolveOptions) {
       if (!serving) return null;
       if (!/^(?![a-zA-Z]:)[\w@](?!.*:\/\/)/.test(id)) return null;
-      const name = id.match(/^(?:@[^/]+\/)?[^/?#]+/)?.[0];
+      const suffixAt = id.search(/[?#]/);
+      const bare = suffixAt < 0 ? id : id.slice(0, suffixAt);
+      const suffix = suffixAt < 0 ? "" : id.slice(suffixAt);
+      const name = bare.match(/^(?:@[^/]+\/)?[^/]+/)?.[0];
+      const linked = name ? linkedPackages.get(name) : undefined;
+      if (linked) {
+        const subpath = bare.length === name!.length ? "." : `.${bare.slice(name!.length)}`;
+        const conditions = resolveOptions?.ssr ? SERVER_CONDITIONS : CLIENT_CONDITIONS;
+        const target = linked.exports
+          ? matchExportTarget(linked.exports, subpath, conditions)
+          : (subpath === "." ? linked.mainEntry : subpath);
+        if (target) {
+          const canonical = resolveCanonicalFile(linked.folder, target);
+          if (canonical) return { id: canonical + withoutVersion(suffix) };
+        }
+      }
       const importedFromSource = importer && sourceFile(normalizePath(importer.split(/[?#]/, 1)[0]));
-      if (!packages.has(name ?? "") && !importedFromSource) return null;
+      if (!linked && !importedFromSource) return null;
 
       // Once source paths are canonical, a library has no node_modules of its own.
       // Resolving from Earth's package keeps those imports working; Vite's dedupe

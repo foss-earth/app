@@ -50,17 +50,17 @@
   display: grid;
   gap: 12px;
   align-content: start;
-  padding: 16px;
+  padding: calc(16px * var(--ui-padding-scale, 1));
   background: #040914;
   color: #e2e8f0;
-  font: 14px/1.4 system-ui, sans-serif;
+  font: calc(14px * var(--ui-font-scale, 1))/1.4 var(--ui-font, system-ui, sans-serif);
   user-select: text;
   -webkit-user-select: text;
 }
 
 .foss-earth-report-only h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-report-only p {

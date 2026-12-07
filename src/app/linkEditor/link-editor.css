@@ -1,4 +1,4 @@
-.foss-earth-link-editor { padding: 6px; overflow-wrap: anywhere; }
+.foss-earth-link-editor { padding: calc(6px * var(--ui-padding-scale, 1)); overflow-wrap: anywhere; }
 .foss-earth-link-editor p { margin: 0 0 10px; }
 .foss-earth-link-editor h3 { font-size: inherit; margin: 12px 0 6px; }
 .foss-earth-link-editor__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-bottom: 8px; }

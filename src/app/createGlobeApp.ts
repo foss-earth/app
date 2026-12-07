@@ -177,9 +177,9 @@ export interface GlobeAppHandle extends GlobeHandle {
   openControllerBindings(): void;
   /** The globe's input and controller settings, for the host's Controls tab. */
   controlsSections: readonly PanelSection[];
-  /** Toolbar, position and log, for the host's Interface tab. Theme and window controls are interfaceLead. */
+  /** Toolbar, position and log, for the host's UI tab. Theme, text and window controls are interfaceLead. */
   interfaceSections: readonly PanelSection[];
-  /** Theme and window controls, above the Interface tab's sections. */
+  /** Theme, text and window controls, above the UI tab's sections. */
   interfaceLead: HTMLElement;
   /** Place-lookup limits, shown at the bottom of the Location tab. */
   locationSearchSection: PanelSection;
@@ -1326,6 +1326,7 @@ export async function createGlobeApp(
   const interfaceLead = document.createElement("div");
   interfaceLead.append(
     sectionOf("interface", "theme", { main: themeControl.element, covers: ["interface.theme"] }),
+    sectionOf("interface", "text"),
     sectionOf("interface", "windows"),
   );
   const toolbarSection = createToolbarInterfaceSection(settings, { document, refresh: ui.refresh, panelStorage: ui.storage, createParameterSection });

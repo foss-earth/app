@@ -3,7 +3,7 @@
 .foss-earth-image-open {
   display: grid;
   gap: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 .foss-earth-image-open p {
   margin: 0;
@@ -19,7 +19,7 @@
   min-width: 0;
   min-height: 28px;
   box-sizing: border-box;
-  padding: 4px 10px;
+  padding: calc(4px * var(--ui-padding-scale, 1)) calc(10px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.32);
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.35);
@@ -37,13 +37,13 @@
 
 .foss-earth-image-button {
   min-height: 28px;
-  padding: 4px 12px;
+  padding: calc(4px * var(--ui-padding-scale, 1)) calc(12px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.32);
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.35);
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   cursor: pointer;
 }
 .foss-earth-image-button:hover:not(:disabled) {
@@ -69,9 +69,9 @@
 
 .foss-earth-image-toolbar {
   flex: 0 0 auto;
-  padding: 6px 8px;
+  padding: calc(6px * var(--ui-padding-scale, 1)) calc(8px * var(--ui-padding-scale, 1));
   background: rgba(8, 15, 27, 0.94);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 .foss-earth-image-toolbar__row {
   display: flex;
@@ -156,11 +156,11 @@
   flex-wrap: wrap;
   gap: 2px 6px;
   max-width: calc(50% - 28px);
-  padding: 3px 8px;
+  padding: calc(3px * var(--ui-padding-scale, 1)) calc(8px * var(--ui-padding-scale, 1));
   border-radius: 6px;
   background: rgba(8, 15, 27, 0.72);
   color: #e2e8f0;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui-font-scale, 1));
   pointer-events: none;
 }
 .foss-earth-image-label--left,
@@ -190,12 +190,12 @@
   left: 50%;
   max-width: min(32em, calc(100% - 32px));
   margin: 0;
-  padding: 8px 12px;
+  padding: calc(8px * var(--ui-padding-scale, 1)) calc(12px * var(--ui-padding-scale, 1));
   transform: translate(-50%, -50%);
   border-radius: 8px;
   background: rgba(8, 15, 27, 0.85);
   color: #e2e8f0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   text-align: center;
   pointer-events: none;
 }

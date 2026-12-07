@@ -97,7 +97,7 @@ export const EARTH_BROWSER_POLICY_PARAMETERS: readonly ParameterSpec[] = [
 export function createEarthBrowserPolicy(settings: SettingsRegistry): Pick<EarthBrowserRuntimeOptions,
   "imageSessionLimits" | "imageTransferLimits" | "imageUploadLimits" | "resourceParameterIds" |
   "terrainLoaderLimits" | "terrainPreparation" | "readinessPolicy" | "describeMapTransfer" |
-  "mapPriority" | "createWorker" | "createTerrainWorker" | "terrainDecodeWorkers" | "createTerrainMeshWorker" | "terrainMeshWorkers" | "createTerrainHeightWorker" | "createGoogleWorker" | "createGroundWorker" | "createVectorDecodeWorker" | "vectorDecodeWorkers" | "createSkyEvaluator" | "wasmPlans" | "computeScheduling" | "onFrameError"> {
+  "mapPriority" | "createWorker" | "createTerrainWorker" | "terrainDecodeWorkers" | "createTerrainMeshWorker" | "terrainMeshWorkers" | "createTerrainHeightWorker" | "createGoogleWorker" | "createGroundWorker" | "createVectorDecodeWorker" | "vectorDecodeWorkers" | "createCoastlineWorker" | "createSkyEvaluator" | "wasmPlans" | "computeScheduling" | "onFrameError"> {
   const n = (id: string) => settings.get<number>(id);
   const p = (suffix: string) => n(`scene.panorama.${suffix}`);
   const count = (suffix: string) => Math.max(1, Math.round(p(suffix)));
@@ -208,6 +208,8 @@ export function createEarthBrowserPolicy(settings: SettingsRegistry): Pick<Earth
       : budgeted(() => new Worker(new URL("./groundBvh.worker.ts", import.meta.url), { type: "module", name: wasmPlans.ground.kernel }), false, "ground"),
     createVectorDecodeWorker: () => budgeted(() => new Worker(new URL("./vectorDecode.worker.ts", import.meta.url), { type: "module", name: "earth-vector-decode" }), true, "vector"),
     vectorDecodeWorkers: () => Math.min(2, decoderSlots, Math.max(0, Math.floor(n("map.loader.decodeWorkers")))),
+    // Created on the first coastline rebuild, so inland and orbital sessions never start it.
+    createCoastlineWorker: () => budgeted(() => new Worker(new URL("./coastlineSdf.worker.ts", import.meta.url), { type: "module", name: "earth-coastline-sdf" }), false, "coastline"),
     // The original sky evaluates on the page; the A/B arms both evaluate in one sky worker.
     createSkyEvaluator: () => wasmPlans.sky.placement === "original" ? null : createSkyWorkerEvaluator({
       kernel: wasmPlans.sky.kernel,

@@ -17,7 +17,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 3px;
-  padding: 6px;
+  padding: calc(6px * var(--ui-padding-scale, 1));
   border: 1px solid currentColor;
   border-radius: 6px;
 }
@@ -25,15 +25,15 @@
 /* The host section's own Changes pending would repeat the panel's, which compares what would run. */
 .foss-earth-execution-section .foss-earth-parameter-section__pending { display: none !important; }
 .foss-earth-execution-pending[data-pending="false"] { border-color: transparent; padding: 0; }
-.foss-earth-execution-control-pending { font-size: 14px; font-weight: 700; }
+.foss-earth-execution-control-pending { font-size: calc(14px * var(--ui-font-scale, 1)); font-weight: 700; }
 .foss-earth-execution-shared__end { display: inline-flex; flex: none; align-items: center; gap: 4px; }
-.foss-earth-execution-note { font-size: 12px; opacity: 0.8; }
+.foss-earth-execution-note { font-size: calc(12px * var(--ui-font-scale, 1)); opacity: 0.8; }
 .foss-earth-execution-override,
-.foss-earth-execution-component { border-top: 1px solid #8886; padding-top: 6px; }
+.foss-earth-execution-component { border-top: 1px solid #8886; padding-top: calc(6px * var(--ui-padding-scale, 1)); }
 .foss-earth-execution-override {
   width: max-content;
   max-width: 100%;
-  padding: 3px 6px;
+  padding: calc(3px * var(--ui-padding-scale, 1)) calc(6px * var(--ui-padding-scale, 1));
   border: 1px solid rgba(148, 163, 184, 0.4);
   border-radius: 8px;
   background: rgba(148, 163, 184, 0.08);
@@ -63,7 +63,7 @@
 }
 .foss-earth-execution-override > summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   max-width: 100%;
   list-style-position: inside;
 }
@@ -72,13 +72,13 @@
 .foss-earth-execution-override > div > p,
 .foss-earth-execution-override > div > details { flex-basis: 100%; }
 /* Expanded headers show one compact status phrase; diagnostics use trailing help. */
-.foss-earth-execution-component { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; font-size: 12px; }
+.foss-earth-execution-component { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; font-size: calc(12px * var(--ui-font-scale, 1)); }
 .foss-earth-execution-status [hidden] { display: none !important; }
 .foss-earth-execution-component h4 { margin: 0; font-size: inherit; }
 .foss-earth-execution-component__next { flex-basis: 100%; }
 .foss-earth-execution-component__actual { font-weight: 600; }
 .foss-earth-execution-settings .foss-earth-choices__heading { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
-.foss-earth-execution-settings > .foss-earth-execution-note { font-size: 12px; }
+.foss-earth-execution-settings > .foss-earth-execution-note { font-size: calc(12px * var(--ui-font-scale, 1)); }
 .foss-earth-execution-override .foss-earth-execution-component { display: contents; }
 .foss-earth-execution-override .foss-earth-execution-component h4 { display: none; }
 .foss-earth-execution-override > summary { overflow-wrap: anywhere; }

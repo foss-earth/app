@@ -24,6 +24,9 @@ it("names none when it binds its light and dark modes", () => {
   try {
     expect(document.documentElement.getAttribute("data-theme")).toMatch(/^(dark|light)$/);
     expect(document.documentElement.hasAttribute("data-ui-theme")).toBe(false);
+    expect(document.documentElement.style.getPropertyValue("--ui-font")).toContain("Atkinson Hyperlegible");
+    expect(document.documentElement.style.getPropertyValue("--ui-font-scale")).toBe("1");
+    expect(document.documentElement.style.getPropertyValue("--ui-padding-scale")).toBe("1");
   } finally {
     controller.dispose();
   }

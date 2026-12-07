@@ -34,7 +34,7 @@
 }
 
 .foss-earth-share .foss-earth-share__agent {
-  padding-top: 8px;
+  padding-top: calc(8px * var(--ui-padding-scale, 1));
   border-top: 1px solid rgba(128, 128, 128, 0.25);
 }
 
@@ -55,12 +55,12 @@
   flex: 1 1 12em;
   min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-share .foss-earth-share__connection > summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   opacity: 0.8;
 }
 
@@ -86,20 +86,20 @@
 
 .foss-earth-agent-modal__summary {
   margin: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui-font-scale, 1));
   line-height: 1.5;
 }
 
 .foss-earth-agent-modal__details {
   margin: 0;
-  padding: 10px 12px;
+  padding: calc(10px * var(--ui-padding-scale, 1)) calc(12px * var(--ui-padding-scale, 1));
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 6px 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 :root[data-theme="light"] .foss-earth-agent-modal__details {

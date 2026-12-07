@@ -25,7 +25,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 8px;
+  padding-top: calc(8px * var(--ui-padding-scale, 1));
   border-top: 1px solid rgba(128, 128, 128, 0.22);
 }
 
@@ -36,7 +36,7 @@
 
 .foss-earth-record .foss-earth-record__section-title {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -54,10 +54,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 10px;
-  padding: 6px 8px;
+  padding: calc(6px * var(--ui-padding-scale, 1)) calc(8px * var(--ui-padding-scale, 1));
   border-radius: 6px;
   background: rgba(128, 128, 128, 0.1);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   font-variant-numeric: tabular-nums;
 }
 
@@ -81,7 +81,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   font-weight: 600;
 }
 
@@ -126,7 +126,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-record .foss-earth-record__field input[type="number"] {
@@ -138,18 +138,18 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   cursor: pointer;
 }
 
 .foss-earth-record .foss-earth-record__notice {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
 }
 
 .foss-earth-record .foss-earth-record__error {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
   color: #f87171;
 }
 
