@@ -457,6 +457,98 @@ describe("createCameraPanel", () => {
     expect(openSky).not.toHaveBeenCalled();
     expect(openControls).not.toHaveBeenCalled();
   });
+
+  it("supports photometric preset, live A/B pipeline switching (including legacy), tone operator, meter pattern, and telemetry readout", () => {
+    const settings = createTestSettings();
+    const refresh = createRefreshHub();
+    let exposureState: CameraExposureState | null = {
+      ev100: 14.2,
+      meteredEv100: 14.8,
+      exposureHeld: null,
+      whiteLuminance: 22_000,
+      lensFlare: null,
+      exposure: {
+        requestedPipeline: "hdr-gpu",
+        pipeline: "hdr-gpu",
+        preset: "human-eye",
+        toneOperator: "naka-rushton",
+        meterPattern: "fovea",
+        evBase: 14.2,
+        evDisplay: 14.2,
+        evTarget: 14.2,
+        meteredEv100: 14.8,
+        keyEv100: 14.5,
+        highlightEv100: 15.1,
+        priorEv100: 14.3,
+        activeShare: 0.74,
+        settled: true,
+        ownsExposureCompensation: true,
+        cost: { histogramGpuMs: 0.04, readbackLatencyMs: 2.1, toneMapGpuMs: 0.12, rtBytes: 8 * 1024 * 1024, dispatches: 12 },
+      },
+    };
+    const panel = createCameraPanel({
+      document,
+      ui: { createSectionsElement },
+      refresh: refresh.port,
+      panelStorage: null,
+      settings,
+      getExposureState: () => exposureState,
+    });
+    activePanels.add(panel);
+    document.body.append(panel.element);
+
+    const presetRadio = (id: string) => panel.element.querySelector<HTMLInputElement>(`[data-camera-control="exposure-preset"] input[value="${id}"]`)!;
+    const pipelineRadio = (id: string) => panel.element.querySelector<HTMLInputElement>(`[data-camera-control="exposure-pipeline"] input[value="${id}"]`)!;
+    const toneGroup = panel.element.querySelector<HTMLElement>(`[data-camera-control="tone-operator"]`)!;
+    const toneRadio = (id: string) => toneGroup.querySelector<HTMLInputElement>(`input[value="${id}"]`)!;
+    const patternGroup = panel.element.querySelector<HTMLElement>(`[data-camera-control="meter-pattern"]`)!;
+    const patternRadio = (id: string) => patternGroup.querySelector<HTMLInputElement>(`input[value="${id}"]`)!;
+    const readout = panel.element.querySelector<HTMLElement>("[data-camera-exposure-readout]")!;
+
+    expect(presetRadio("human-eye").checked).toBe(true);
+    expect(presetRadio("custom").disabled).toBe(true);
+    expect(pipelineRadio("hdr-gpu").checked).toBe(true);
+    expect(toneGroup.hidden).toBe(false);
+    expect(patternGroup.hidden).toBe(false);
+    expect(readout.textContent).toContain("HDR GPU");
+    expect(readout.textContent).toContain("Naka-Rushton");
+    expect(readout.textContent).toContain("74% lit");
+    expect(readout.textContent).toContain("settled");
+    expect(readout.textContent).toContain("8.0 MB RT");
+
+    // Live A/B switch to Legacy preserves preset and hides tone/pattern controls.
+    pipelineRadio("legacy").click();
+    expect(settings.get("sky.exposure.pipeline")).toBe("legacy");
+    expect(settings.get("sky.exposure.preset")).toBe("human-eye");
+    expect(toneGroup.hidden).toBe(true);
+    expect(patternGroup.hidden).toBe(true);
+
+    // Switch back to WebGPU LDR and adjust tone operator & meter pattern.
+    pipelineRadio("ldr-gpu").click();
+    expect(settings.get("sky.exposure.pipeline")).toBe("ldr-gpu");
+    expect(toneGroup.hidden).toBe(false);
+    expect(patternGroup.hidden).toBe(false);
+    toneRadio("agx").click();
+    expect(settings.get("sky.exposure.toneOperator")).toBe("agx");
+    patternRadio("spot").click();
+    expect(settings.get("sky.exposure.meterPattern")).toBe("spot");
+
+    // Fallback + adapting telemetry updates on refresh.
+    exposureState = {
+      ...exposureState,
+      exposure: {
+        ...exposureState.exposure!,
+        requestedPipeline: "hdr-gpu",
+        pipeline: "analytical",
+        evTarget: 11.4,
+        settled: false,
+        cost: { histogramGpuMs: 0, readbackLatencyMs: 0, toneMapGpuMs: 0, rtBytes: 0, dispatches: 0 },
+      },
+    };
+    refresh.emit();
+    expect(readout.textContent).toContain("Analytical (fallback from hdr-gpu)");
+    expect(readout.textContent).toContain("adapting → EV 11.4");
+  });
 });
 
 describe("projection choice", () => {

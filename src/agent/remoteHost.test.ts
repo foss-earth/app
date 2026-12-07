@@ -71,6 +71,24 @@ function fakeAgentApp(screenshotBytes = 1024): ExposedAgentApp {
           meterGroundShare: 0.25,
           exposureHeld: "bright",
           whiteLuminance: 4200,
+          exposure: {
+            requestedPipeline: "hdr-gpu",
+            pipeline: "hdr-gpu",
+            preset: "human-eye",
+            toneOperator: "naka-rushton",
+            meterPattern: "fovea",
+            evBase: 14.2,
+            evDisplay: 14.2,
+            evTarget: 14.2,
+            meteredEv100: 14.5,
+            keyEv100: 14.3,
+            highlightEv100: 14.9,
+            priorEv100: 14.1,
+            activeShare: 0.68,
+            settled: true,
+            ownsExposureCompensation: true,
+            cost: { histogramGpuMs: 0.05, readbackLatencyMs: 1.8, toneMapGpuMs: 0.1, rtBytes: 4_194_304, dispatches: 7 },
+          },
           illumination: {
             utcMs: Date.UTC(2026, 5, 21, 18, 30, 0),
             sunElevationDeg: 62.5,
@@ -407,11 +425,28 @@ describe("createRemoteAgentHost + createPeerAgentClient", () => {
     // State RPC includes camera + sky telemetry (sun time, elevation, azimuth, exposure).
     const stateReply = await agent.rpc("state");
     expect(stateReply.ok).toBe(true);
-    const state = stateReply.result as { camera: { latDeg: number }; sky: { utcIso: string; sunElevationDeg: number; exposureHeld: string } };
+    const state = stateReply.result as {
+      camera: { latDeg: number };
+      sky: {
+        utcIso: string;
+        sunElevationDeg: number;
+        exposureHeld: string;
+        exposure: { pipeline: string; preset: string; toneOperator: string; evDisplay: number; settled: boolean; ownsExposureCompensation: boolean; cost: { rtBytes: number; dispatches: number } };
+      };
+    };
     expect(state.camera.latDeg).toBeCloseTo(44.9778);
     expect(state.sky.utcIso).toBe("2026-06-21T18:30:00.000Z");
     expect(state.sky.sunElevationDeg).toBe(62.5);
     expect(state.sky.exposureHeld).toBe("bright");
+    expect(state.sky.exposure).toMatchObject({
+      pipeline: "hdr-gpu",
+      preset: "human-eye",
+      toneOperator: "naka-rushton",
+      evDisplay: 14.2,
+      settled: true,
+      ownsExposureCompensation: true,
+      cost: { rtBytes: 4_194_304, dispatches: 7 },
+    });
 
     // Mutating actions require confirm: true.
     const unconfirmed = await agent.rpc("set-view", { latDeg: 10 }, false);

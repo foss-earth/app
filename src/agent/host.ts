@@ -26,6 +26,30 @@ interface AgentSkyEnvironment {
   meterGroundShare?: number;
   exposureHeld?: "dark" | "bright" | null;
   whiteLuminance?: number;
+  exposure?: {
+    requestedPipeline?: string;
+    pipeline?: string;
+    preset?: string;
+    toneOperator?: string;
+    meterPattern?: string;
+    evBase?: number;
+    evDisplay?: number;
+    evTarget?: number;
+    meteredEv100?: number;
+    keyEv100?: number;
+    highlightEv100?: number;
+    priorEv100?: number | null;
+    activeShare?: number;
+    settled?: boolean;
+    ownsExposureCompensation?: boolean;
+    cost?: {
+      histogramGpuMs?: number;
+      readbackLatencyMs?: number;
+      toneMapGpuMs?: number;
+      rtBytes?: number;
+      dispatches?: number;
+    };
+  } | null;
   illumination?: {
     utcMs?: number;
     sunElevationDeg?: number;
@@ -228,6 +252,32 @@ function skySummary(runtime: AgentRuntime): Record<string, unknown> | null {
     meterGroundShare: finite(env.meterGroundShare),
     exposureHeld: env.exposureHeld === "dark" || env.exposureHeld === "bright" ? env.exposureHeld : null,
     whiteLuminance: finite(env.whiteLuminance),
+    ...(env.exposure ? {
+      exposure: {
+        requestedPipeline: typeof env.exposure.requestedPipeline === "string" ? env.exposure.requestedPipeline : null,
+        pipeline: typeof env.exposure.pipeline === "string" ? env.exposure.pipeline : null,
+        preset: typeof env.exposure.preset === "string" ? env.exposure.preset : null,
+        toneOperator: typeof env.exposure.toneOperator === "string" ? env.exposure.toneOperator : null,
+        meterPattern: typeof env.exposure.meterPattern === "string" ? env.exposure.meterPattern : null,
+        evBase: finite(env.exposure.evBase),
+        evDisplay: finite(env.exposure.evDisplay),
+        evTarget: finite(env.exposure.evTarget),
+        meteredEv100: finite(env.exposure.meteredEv100),
+        keyEv100: finite(env.exposure.keyEv100),
+        highlightEv100: finite(env.exposure.highlightEv100),
+        priorEv100: finite(env.exposure.priorEv100),
+        activeShare: finite(env.exposure.activeShare),
+        settled: typeof env.exposure.settled === "boolean" ? env.exposure.settled : null,
+        ownsExposureCompensation: typeof env.exposure.ownsExposureCompensation === "boolean" ? env.exposure.ownsExposureCompensation : null,
+        cost: env.exposure.cost ? {
+          histogramGpuMs: finite(env.exposure.cost.histogramGpuMs),
+          readbackLatencyMs: finite(env.exposure.cost.readbackLatencyMs),
+          toneMapGpuMs: finite(env.exposure.cost.toneMapGpuMs),
+          rtBytes: finite(env.exposure.cost.rtBytes),
+          dispatches: finite(env.exposure.cost.dispatches),
+        } : null,
+      },
+    } : {}),
   };
 }
 

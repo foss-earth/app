@@ -1447,6 +1447,7 @@ export async function createGlobeApp(
         exposureHeld: env.exposureHeld,
         whiteLuminance: env.whiteLuminance,
         lensFlare: env.lensFlare,
+        exposure: env.exposure,
       };
     },
     getLensState: () => {

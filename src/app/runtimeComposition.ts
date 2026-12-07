@@ -31,7 +31,7 @@ import {
 
 type SharedWorldKeys = "renderer" | "scene" | "settings" | "clock";
 type SkyContextKeys = "scene" | "settings" | "clock" | "isHidden" | "isGround" |
-  "getWorldMatrix" | "requestRender" | "onDownloadBytes" | "onLightingChange";
+  "getWorldMatrix" | "requestRender" | "onDownloadBytes" | "onLightingChange" | "onExposureCompensationOwnershipChange";
 
 export interface EarthRuntimeCompositionOptions extends Pick<GlobeRuntimeOptions, SharedWorldKeys> {
   canvas: HTMLCanvasElement;

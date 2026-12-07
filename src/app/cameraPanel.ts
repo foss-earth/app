@@ -7,7 +7,7 @@ import {
   type ParameterControlHandle,
 } from "@g-ai/3d-ui/browser";
 import type { SettingsRegistry, SettingsStorage } from "@g-ai/3d-ui/settings";
-import type { LensFlareState } from "@foss-earth/sky/babylon";
+import type { LensFlareState, SkyExposureTelemetry } from "@foss-earth/sky/babylon";
 import { clampPaniniShape, paniniFromHorizontalFov, paniniMiddleVerticalFovRad, STANDARD_PANINI_SHAPE, type PaniniShape } from "@foss-earth/renderer";
 import { axisFovFromVertical, isFieldOfViewAxis, verticalFovForAxis, type FieldOfViewAxis } from "@foss-earth/engine";
 
@@ -54,6 +54,8 @@ export interface CameraExposureState {
   whiteLuminance: number | null;
   /** Live lens flare status from the sky runtime, if available. */
   lensFlare?: LensFlareState | null;
+  /** Photometric exposure pipeline, tone-mapping, and adaptation telemetry, if available. */
+  exposure?: SkyExposureTelemetry | null;
 }
 
 export interface CameraLensState {
@@ -98,11 +100,21 @@ const METERING_PARAMETER_IDS = [
   "sky.exposure.meterPolicy",
   "sky.exposure.meterRange",
   "sky.exposure.adaptation",
+  "sky.exposure.adaptUpSec",
+  "sky.exposure.adaptDownSec",
+  "sky.exposure.highlightHeadroom",
+  "sky.exposure.nakaExponent",
+  "sky.exposure.scotopicStrength",
+  "sky.exposure.meterHz",
   "sky.exposure.groundMeterAltitude",
 ] as const;
 
 const WATCHED_PARAMETER_IDS = new Set<string>([
   "sky.model",
+  "sky.exposure.preset",
+  "sky.exposure.pipeline",
+  "sky.exposure.toneOperator",
+  "sky.exposure.meterPattern",
   "sky.exposure.mode",
   "sky.exposure.ev100",
   "sky.exposure.lensFlare",
@@ -381,6 +393,26 @@ function formatExposureReadout(settings: SettingsRegistry, state: CameraExposure
     if (state.meteredEv100 !== null && Number.isFinite(state.meteredEv100)) {
       parts.push(`Meter EV ${formatFixedNumber(state.meteredEv100, 1)}`);
     }
+    if (state.exposure) {
+      const exp = state.exposure;
+      const pipeLabel = exp.pipeline === "hdr-gpu" ? "HDR GPU"
+        : exp.pipeline === "ldr-gpu" ? "LDR GPU"
+          : exp.pipeline === "analytical" ? "Analytical"
+            : "Legacy";
+      parts.push(exp.requestedPipeline !== exp.pipeline ? `${pipeLabel} (fallback from ${exp.requestedPipeline})` : pipeLabel);
+      if (exp.pipeline === "hdr-gpu" || exp.pipeline === "ldr-gpu") {
+        const opLabel = exp.toneOperator === "naka-rushton" ? "Naka-Rushton"
+          : exp.toneOperator === "agx" ? "AgX"
+            : exp.toneOperator === "pbr-neutral" ? "PBR Neutral"
+              : "Linear";
+        parts.push(opLabel);
+      }
+      if (exp.pipeline !== "legacy") {
+        if (Number.isFinite(exp.activeShare)) parts.push(`${Math.round(exp.activeShare * 100)}% lit`);
+        parts.push(exp.settled ? "settled" : `adapting → EV ${formatFixedNumber(exp.evTarget, 1)}`);
+        if (exp.cost.rtBytes > 0) parts.push(`${(exp.cost.rtBytes / (1024 * 1024)).toFixed(1)} MB RT`);
+      }
+    }
     return parts.join(" · ");
   }
   const reading = settings.has("sky.exposure.mode") ? settings.getReading("sky.exposure.mode") : null;
@@ -467,6 +499,85 @@ export function createCameraPanel(options: CameraPanelOptions): CameraPanelHandl
   const exposureBody = document.createElement("div");
   exposureBody.className = "foss-earth-camera-section";
   exposureBody.style.cssText = "display:grid;gap:8px;min-width:0";
+
+  const createSettingChoiceControl = (
+    parameterId: string,
+    controlId: string,
+    heading: string,
+    fallbackChoices: readonly { id: string; label: string }[],
+    disableChoiceId?: string,
+  ): { group: HTMLElement; name: string } | null => {
+    if (!settings.has(parameterId)) return null;
+    const name = `foss-earth-camera-${controlId}-${instanceId}`;
+    const registered = settings.inspect(parameterId).choices;
+    const choices = registered.length > 0
+      ? registered.map(choice => ({ id: choice.id, label: choice.label }))
+      : fallbackChoices.map(choice => ({ ...choice }));
+    const group = createChoiceGroup(name, heading, choices, document);
+    group.dataset.cameraControl = controlId;
+    group.dataset.parameter = parameterId;
+    if (disableChoiceId) {
+      const disabledRadio = group.querySelector<HTMLInputElement>(`input[name="${name}"][value="${disableChoiceId}"]`);
+      if (disabledRadio) disabledRadio.disabled = true;
+    }
+    const onChange = (event: Event): void => {
+      if (disposed) return;
+      const target = event.target as HTMLInputElement | null;
+      if (!target || target.name !== name) return;
+      settings.set(parameterId, target.value);
+    };
+    group.addEventListener("change", onChange);
+    stops.push(() => group.removeEventListener("change", onChange));
+    return { group, name };
+  };
+
+  const exposurePresetChoice = createSettingChoiceControl(
+    "sky.exposure.preset",
+    "exposure-preset",
+    "Preset",
+    [
+      { id: "human-eye", label: "Human Eye" },
+      { id: "digital-camera", label: "Digital Camera (Auto)" },
+      { id: "manual-camera", label: "Digital Camera (Manual)" },
+      { id: "cartographic", label: "Cartographic / Map" },
+      { id: "linear", label: "Photometric / Linear" },
+      { id: "custom", label: "Custom" },
+    ],
+    "custom",
+  );
+  const exposurePipelineChoice = createSettingChoiceControl(
+    "sky.exposure.pipeline",
+    "exposure-pipeline",
+    "Pipeline (A/B)",
+    [
+      { id: "hdr-gpu", label: "WebGPU HDR (FP16)" },
+      { id: "ldr-gpu", label: "WebGPU LDR (8-bit)" },
+      { id: "analytical", label: "Analytical (No RT)" },
+      { id: "legacy", label: "Legacy (Incident)" },
+    ],
+  );
+  const toneOperatorChoice = createSettingChoiceControl(
+    "sky.exposure.toneOperator",
+    "tone-operator",
+    "Tone mapping",
+    [
+      { id: "naka-rushton", label: "Naka-Rushton (Perceptual)" },
+      { id: "agx", label: "AgX (Filmic)" },
+      { id: "pbr-neutral", label: "Khronos PBR Neutral" },
+      { id: "linear", label: "Linear (Hard Clip)" },
+    ],
+  );
+  const meterPatternChoice = createSettingChoiceControl(
+    "sky.exposure.meterPattern",
+    "meter-pattern",
+    "Meter pattern",
+    [
+      { id: "fovea", label: "Foveal (Eye)" },
+      { id: "matrix", label: "Matrix (Evaluative)" },
+      { id: "spot", label: "Spot (20%)" },
+      { id: "average", label: "Average" },
+    ],
+  );
 
   const exposureModeName = `foss-earth-camera-exposure-mode-${instanceId}`;
   const exposureModeGroup = createChoiceGroup(
@@ -629,7 +740,11 @@ export function createCameraPanel(options: CameraPanelOptions): CameraPanelHandl
 
   meteringDetails.append(meteringSummary, meteringBody);
   exposureBody.append(
+    ...(exposurePresetChoice ? [exposurePresetChoice.group] : []),
+    ...(exposurePipelineChoice ? [exposurePipelineChoice.group] : []),
     exposureModeGroup,
+    ...(toneOperatorChoice ? [toneOperatorChoice.group] : []),
+    ...(meterPatternChoice ? [meterPatternChoice.group] : []),
     exposurePresetsRow,
     exposureReadout,
     fixedEvControl.element,
@@ -925,6 +1040,24 @@ export function createCameraPanel(options: CameraPanelOptions): CameraPanelHandl
 
     const mode = settings.has("sky.exposure.mode") && settings.get("sky.exposure.mode") === "fixed" ? "fixed" : "metered";
     checkChoice(exposureModeGroup, exposureModeName, mode);
+    const pipeline = settings.has("sky.exposure.pipeline") ? String(settings.get("sky.exposure.pipeline")) : "hdr-gpu";
+    if (exposurePresetChoice && settings.has("sky.exposure.preset")) {
+      const presetVal = settings.get("sky.exposure.preset");
+      checkChoice(exposurePresetChoice.group, exposurePresetChoice.name, typeof presetVal === "string" ? presetVal : null);
+    }
+    if (exposurePipelineChoice && settings.has("sky.exposure.pipeline")) {
+      checkChoice(exposurePipelineChoice.group, exposurePipelineChoice.name, pipeline);
+    }
+    if (toneOperatorChoice && settings.has("sky.exposure.toneOperator")) {
+      const toneVal = settings.get("sky.exposure.toneOperator");
+      checkChoice(toneOperatorChoice.group, toneOperatorChoice.name, typeof toneVal === "string" ? toneVal : null);
+      toneOperatorChoice.group.hidden = pipeline === "legacy" || pipeline === "analytical";
+    }
+    if (meterPatternChoice && settings.has("sky.exposure.meterPattern")) {
+      const patternVal = settings.get("sky.exposure.meterPattern");
+      checkChoice(meterPatternChoice.group, meterPatternChoice.name, typeof patternVal === "string" ? patternVal : null);
+      meterPatternChoice.group.hidden = pipeline === "legacy" || mode === "fixed";
+    }
 
     const fixedEv = readNumberSetting(settings, "sky.exposure.ev100", 9.7);
     const compEv = readNumberSetting(settings, "renderer.exposureEV", 0);
