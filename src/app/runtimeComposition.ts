@@ -99,7 +99,10 @@ export function composeEarthRuntime(options: EarthRuntimeCompositionOptions): Ea
     prepareFrame: (time, frameOptions) => {
       if (frameOptions?.skipWorld) world?.prepareFrame(time, frameOptions);
       else world?.prepareFrame(time);
-    }, afterFrame: (time, rendered) => { world?.afterFrame(time, rendered); },
+    }, afterFrame: (time, rendered, info) => {
+      if (info?.pumpMaps) world?.afterFrame(time, rendered, info);
+      else world?.afterFrame(time, rendered);
+    },
     shouldKeepRendering: () => world?.shouldKeepRendering() ?? false,
     minFrameIntervalMs: () => options.presentsEveryFrame?.() ? 0 : world?.minFrameIntervalMs() ?? 0,
     stopScheduler: () => scheduler?.stop(), onFrameError: options.onFrameError,
