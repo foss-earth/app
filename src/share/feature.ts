@@ -3,9 +3,12 @@
  * once on a page opened from a share's link or reloaded while hosting (index.ts).
  */
 import { createRemoteAgentHost, type RemoteAgentController } from "../agent/remoteHost";
+import { mountAgentShare, type AgentShareApp, type MountedAgentShare } from "./agentFeature";
 import { browserNetwork, type ShareApp } from "./appPorts";
 import { createShareController, type ShareController } from "./controller";
 import { createSharePanel } from "./panel";
+
+export { mountAgentShare, type AgentShareApp, type MountedAgentShare };
 
 export interface MountedShare {
   readonly controller: ShareController;
@@ -22,6 +25,7 @@ export function mountLiveShare(app: ShareApp, element: HTMLElement): MountedShar
       window: app.window,
       app: app.agent,
       build: app.build,
+      appName: app.appName,
       network,
       relay: controller.preferences().relay,
     })

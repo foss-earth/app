@@ -146,4 +146,34 @@ describe("createSharePanel agent control UI", () => {
 
     panel.destroy();
   });
+
+  it("supports agent-only mode without live sharing while keeping Relay under Connection", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const agent = fakeAgentController();
+    let savedRelay = "wss://relay.example.org/__foss-earth/share";
+    const panel = createSharePanel(document, container, null, agent, {
+      relay: {
+        get: () => savedRelay,
+        set: next => { savedRelay = next; },
+      },
+    });
+
+    expect(container.classList.contains("foss-earth-share--agent-only")).toBe(true);
+    expect(container.querySelector(".foss-earth-share__host")).toBeNull();
+    const relayInput = container.querySelector<HTMLInputElement>("input[type='url']")!;
+    expect(relayInput.value).toBe("wss://relay.example.org/__foss-earth/share");
+
+    relayInput.value = "wss://custom.example.org/__foss-earth/share";
+    relayInput.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(savedRelay).toBe("wss://custom.example.org/__foss-earth/share");
+    expect(agent.setRelay).toHaveBeenCalledWith("wss://custom.example.org/__foss-earth/share");
+
+    const visibleRadio = container.querySelector<HTMLInputElement>("input[name='foss-earth-share-agent-visibility'][value='visible']")!;
+    visibleRadio.checked = true;
+    visibleRadio.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(agent.enable).toHaveBeenCalledTimes(1);
+
+    panel.destroy();
+  });
 });

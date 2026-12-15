@@ -4,19 +4,11 @@
  * keeps working; a page reloaded while hosting hosts again, and one opened from a link follows again.
  */
 import { browserNetwork, guestPorts, hostPorts, type ShareApp } from "./appPorts";
-import { SHARE_HOSTING_KEY, isShareKey, newShareKey, normalizeAppAddress, relaySocketUrl, shareInviteUrl, withShareInvite, withoutShareInvite, type ShareInvite } from "./link";
+import { SHARE_HOSTING_KEY, newShareKey, normalizeAppAddress, relaySocketUrl, shareInviteUrl, withShareInvite, withoutShareInvite, type ShareInvite } from "./link";
+import { readPreferences, SHARE_PREFERENCES_KEY, type SharePreferences } from "./preferences";
 import { createGuestSession, createHostSession, type GuestSession, type GuestStatus, type HostSession, type HostStatus, type NetworkPorts } from "./session";
 
-export interface SharePreferences {
-  /** The share's key: the same link works until a new one is made. */
-  key: string | null;
-  /** The app's address as the people watching open it, when this page's is not one they can reach. */
-  address: string;
-  /** Optional WebSocket relay when a firewall blocks direct peer-to-peer WebRTC; empty for direct P2P. */
-  relay: string;
-  /** Whether API keys go along. */
-  keys: boolean;
-}
+export { readPreferences, SHARE_PREFERENCES_KEY, type SharePreferences };
 
 export interface ShareState {
   role: "idle" | "host" | "guest";
@@ -48,25 +40,8 @@ export interface ShareController {
   dispose(): void;
 }
 
-export const SHARE_PREFERENCES_KEY = "foss-earth.share";
-
-const DEFAULTS: SharePreferences = { key: null, address: "", relay: "", keys: true };
-
 function storageOf(window: Window, kind: "localStorage" | "sessionStorage"): Storage | null {
   try { return window[kind]; } catch { return null; }
-}
-
-export function readPreferences(storage: Pick<Storage, "getItem"> | null): SharePreferences {
-  let saved: unknown = null;
-  try { saved = JSON.parse(storage?.getItem(SHARE_PREFERENCES_KEY) ?? "null"); } catch { saved = null; }
-  if (!saved || typeof saved !== "object") return { ...DEFAULTS };
-  const value = saved as Record<string, unknown>;
-  return {
-    key: isShareKey(value.key) ? value.key : null,
-    address: typeof value.address === "string" ? value.address : "",
-    relay: typeof value.relay === "string" ? value.relay : "",
-    keys: typeof value.keys === "boolean" ? value.keys : DEFAULTS.keys,
-  };
 }
 
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error);

@@ -28,8 +28,21 @@ function shortClientId(clientId: string): string {
   return clientId.length > 16 ? `${clientId.slice(0, 8)}…${clientId.slice(-4)}` : clientId;
 }
 
-export function createAgentApprovalModal(document: Document, container?: HTMLElement): AgentApprovalModal {
-  const host = container ?? document.body;
+export interface AgentApprovalModalOptions {
+  container?: HTMLElement;
+  /** Visible app name shown in the confirmation prompt (defaults to "FOSS Earth"). */
+  appName?: string;
+}
+
+export function createAgentApprovalModal(
+  document: Document,
+  containerOrOptions?: HTMLElement | AgentApprovalModalOptions,
+): AgentApprovalModal {
+  const options = containerOrOptions && "nodeType" in containerOrOptions
+    ? { container: containerOrOptions }
+    : (containerOrOptions ?? {});
+  const host = options.container ?? document.body;
+  const appName = options.appName?.trim() || "FOSS Earth";
   const instanceId = ++modalCounter;
   const titleId = `fossEarthAgentModalTitle-${instanceId}`;
   const bodyId = `fossEarthAgentModalBody-${instanceId}`;
@@ -53,7 +66,7 @@ export function createAgentApprovalModal(document: Document, container?: HTMLEle
   const summary = document.createElement("p");
   summary.id = bodyId;
   summary.className = "foss-earth-agent-modal__summary";
-  summary.textContent = "An agent is requesting to inspect and control this FOSS Earth tab.";
+  summary.textContent = `An agent is requesting to inspect and control this ${appName} tab.`;
 
   const details = document.createElement("dl");
   details.className = "foss-earth-agent-modal__details";

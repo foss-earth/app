@@ -38,6 +38,11 @@
   border-top: 1px solid rgba(128, 128, 128, 0.25);
 }
 
+.foss-earth-share.foss-earth-share--agent-only .foss-earth-share__agent {
+  padding-top: 0;
+  border-top: none;
+}
+
 /*
  * "[Start sharing] Sharing with 1 person. [?]": the words wrap within the line, so ? still ends it.
  * A note elsewhere takes a whole line; this one shares it.
@@ -79,7 +84,62 @@
   min-width: 0;
 }
 
-/* Remote agent incoming control request approval modal. */
+/* Remote agent incoming control request approval modal.
+ * Fallback positioning/surface rules use :where() (zero specificity) so apps that already load
+ * globe.css's .modal-overlay/.modal-card win, while apps without globe.css (e.g. 0SFS) still get
+ * a centered, themed approval dialog. */
+:where(.modal-overlay.foss-earth-agent-modal) {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:where(.modal-card.foss-earth-agent-modal__card) {
+  background: #1a2035;
+  color: rgba(239, 246, 255, 0.95);
+  border-radius: 14px;
+  padding: 28px 32px;
+  max-width: 480px;
+  width: 90%;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  font-family: var(--ui-font, system-ui, sans-serif);
+  display: grid;
+  gap: 16px;
+}
+
+:where(:root[data-theme="light"] .modal-card.foss-earth-agent-modal__card) {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+:where(.foss-earth-agent-modal .modal-title) {
+  margin: 0;
+  font-size: calc(18px * var(--ui-font-scale, 1));
+  font-weight: 700;
+}
+
+:where(.foss-earth-agent-modal .modal-dismiss) {
+  justify-self: start;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  padding: 7px 18px;
+  background: rgba(59, 130, 246, 0.15);
+  color: inherit;
+  font-family: inherit;
+  font-size: calc(13px * var(--ui-font-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:where(:root[data-theme="light"] .foss-earth-agent-modal .modal-dismiss) {
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
 .foss-earth-agent-modal [hidden] {
   display: none !important;
 }

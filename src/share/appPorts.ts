@@ -7,8 +7,8 @@ import type { SceneController } from "@foss-earth/scenes/browser";
 import type { LookState } from "@foss-earth/sphere-image";
 import type { ParameterValue, SettingsRegistry } from "@g-ai/3d-ui/settings";
 import type { ExposedAgentApp } from "../agent/host";
+import { browserNetwork } from "./browserNetwork";
 import { SHARE_TAB_ID } from "./link";
-import { createBrowserPeerFactory } from "./peerTransport";
 import type { CameraSample, LookSample } from "./protocol";
 import { isWorkspaceShare, round } from "./protocol";
 import { createSceneFollower, sceneShareOf, type SceneTracker } from "./sceneMirror";
@@ -50,6 +50,8 @@ export interface ShareApp {
   overlay(): ShareOverlay | null;
   /** This build, such as a source version. */
   build: string;
+  /** Visible app name shown in agent approval prompts (defaults to "FOSS Earth"). */
+  appName?: string;
   /** The Google key the globe uses, wherever it came from, such as the build's environment. */
   googleApiKey(): string | null;
   /** Live app surface for opt-in remote agent control on the Share tab (off by default). */
@@ -60,31 +62,7 @@ export interface ShareApp {
 export const SHARE_FORCE_REASON = "Following a live share";
 const GOOGLE_KEY_ID = "map.source.googleKey";
 
-function localStorageOf(window: Window): Storage | null {
-  try { return window.localStorage; } catch { return null; }
-}
-
-export function browserNetwork(window: Window): NetworkPorts {
-  return {
-    crypto: window.crypto,
-    createPeer: createBrowserPeerFactory(localStorageOf(window)),
-    createSocket: url => new (window as Window & typeof globalThis).WebSocket(url),
-    closeFlushMs: 80,
-    onWake(callback) {
-      const visible = (): void => { if (window.document.visibilityState === "visible") callback(); };
-      window.addEventListener("online", callback);
-      window.addEventListener("focus", callback);
-      window.document.addEventListener("visibilitychange", visible);
-      return () => {
-        window.removeEventListener("online", callback);
-        window.removeEventListener("focus", callback);
-        window.document.removeEventListener("visibilitychange", visible);
-      };
-    },
-    timers: { setTimeout: (callback, ms) => window.setTimeout(callback, ms), clearTimeout: handle => window.clearTimeout(handle as number) },
-    now: () => window.performance.now(),
-  };
-}
+export { browserNetwork };
 
 function cameraSampleOf(snapshot: NavigationSnapshot): Omit<CameraSample, "t"> {
   const { camera, view } = snapshot;

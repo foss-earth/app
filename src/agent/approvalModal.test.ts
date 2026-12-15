@@ -91,4 +91,20 @@ describe("createAgentApprovalModal", () => {
     expect(await third.promise).toBe("deny");
     modal.destroy();
   });
+
+  it("uses custom appName in the confirmation prompt when supplied", async () => {
+    const modal = createAgentApprovalModal(document, { appName: "0SFS" });
+    const handle = modal.prompt({
+      clientId: "client-0sfs",
+      label: "0sfs-cli (macbook)",
+      address: null,
+      priorDenials: 0,
+      canBlock: false,
+    });
+    const overlay = document.querySelector<HTMLElement>(".foss-earth-agent-modal");
+    expect(overlay?.textContent).toContain("this 0SFS tab");
+    handle.cancel();
+    expect(await handle.promise).toBe("deny");
+    modal.destroy();
+  });
 });

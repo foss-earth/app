@@ -36,7 +36,8 @@ import { connectRelay } from "../src/share/transport.ts";
 import { createChunkDecoder, encodeWireChunks } from "../src/share/wireChunks.ts";
 import { AGENT_PREFIX, isLoopbackAddress } from "../vite/agentBridge.ts";
 
-const HELP = `Connect to any FOSS Earth tab using its Share tab pairing code.
+function helpText(appName) {
+  return `Connect to any ${appName} tab using its Share tab pairing code.
 
   npm run agent:connect -- --code XXXXX-XXXXX-XXXXX-XXXXX
   npm run agent:connect -- --code XXXXX-XXXXX-XXXXX-XXXXX --label "my-agent"
@@ -47,12 +48,14 @@ While connected, run ordinary inspect commands in another terminal:
   npm run agent:inspect -- settings --changed
   npm run agent:inspect -- screenshot --out build/frame.jpg --allow-actions
 `;
+}
 
-export function parseAgentPeerArgs(argv) {
+export function parseAgentPeerArgs(argv, defaults = {}) {
+  const defaultLabel = defaults.defaultLabel || "foss-earth-cli";
   const options = {
     help: false,
     code: "",
-    label: `foss-earth-cli (${hostname()})`,
+    label: `${defaultLabel} (${hostname()})`,
     clientId: "",
     relay: "",
     port: 0,
@@ -441,11 +444,12 @@ export function createPeerBridgeServer({ client, peerId, peerJsBundle, iceServer
   return server;
 }
 
-async function runCli(argv, cwd = process.cwd()) {
+export async function runAgentPeer(argv, cliOptions = {}, cwd = process.cwd()) {
+  const appName = cliOptions.appName || "FOSS Earth";
   let options;
-  try { options = parseAgentPeerArgs(argv); }
+  try { options = parseAgentPeerArgs(argv, cliOptions); }
   catch (error) { console.error(error instanceof Error ? error.message : String(error)); return 1; }
-  if (options.help) { process.stdout.write(HELP); return 0; }
+  if (options.help) { process.stdout.write(helpText(appName)); return 0; }
 
   const clientId = options.clientId || loadOrCreateClientId(cwd);
   const peerSessionFile = path.join(cwd, "node_modules/.cache/foss-earth-agent-peer.json");
@@ -572,7 +576,7 @@ async function runCli(argv, cwd = process.cwd()) {
       try { msg = JSON.parse(event.params.payload); } catch { return; }
       if (msg.type === "open") void client.onOpen();
       else if (msg.type === "chunk" && typeof msg.data === "string") decodeChunk(Buffer.from(msg.data, "base64"));
-      else if (msg.type === "waiting") console.log(msg.reason || "Waiting for FOSS Earth tab…");
+      else if (msg.type === "waiting") console.log(msg.reason || `Waiting for ${appName} tab…`);
       else if (msg.type === "down" || msg.type === "error") client.onTransportDown(msg.reason || "Peer connection lost.");
     });
     await chrome.send("Page.navigate", { url: `${origin}/__peer/shim.html` }, chromeSessionId);
@@ -595,5 +599,5 @@ async function runCli(argv, cwd = process.cwd()) {
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
-  runCli(process.argv.slice(2)).then(code => { if (typeof code === "number") process.exitCode = code; });
+  runAgentPeer(process.argv.slice(2)).then(code => { if (typeof code === "number") process.exitCode = code; });
 }

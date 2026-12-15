@@ -9,7 +9,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const HELP = `Inspect a running FOSS Earth page (dev server or paired remote tab).
+function helpText(appName, defaultPort) {
+  return `Inspect a running ${appName} page (dev server or paired remote tab).
 
   npm run agent:connect -- --code XXXXX-XXXXX-XXXXX-XXXXX
   npm run agent:inspect -- clients
@@ -26,14 +27,17 @@ frame; pass --rerender to explicitly render a fresh frame.
 
 When --origin and FOSS_EARTH_AGENT_ORIGIN are unset, an active peer session
 in node_modules/.cache/foss-earth-agent-peer.json is used first, falling back
-to https://127.0.0.1:3600. The dev certificate is
+to https://127.0.0.1:${defaultPort}. The dev certificate is
 node_modules/.cache/foss-earth-dev-https/cert.pem. The bearer is read from
 --token, FOSS_EARTH_AGENT_TOKEN, or node_modules/.cache/foss-earth-agent-bridge.json.
 A non-loopback origin requires that bearer. --client picks one tab.
 `;
+}
 
 const CERT_OR_REFUSED = new Set([
   "ECONNREFUSED",
+  "EPROTO",
+  "ERR_SSL_WRONG_VERSION_NUMBER",
   "DEPTH_ZERO_SELF_SIGNED_CERT",
   "SELF_SIGNED_CERT_IN_CHAIN",
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
@@ -73,10 +77,13 @@ function withClient(pathname, client) {
 }
 
 /** Turns argv into one HTTP call, or help text. Throws on a bad command. */
-export function planAgentCommand(argv, env = process.env) {
+export function planAgentCommand(argv, env = process.env, options = {}) {
+  const defaultPort = options.defaultPort ?? 3600;
+  const appName = options.appName || "FOSS Earth";
+  const help = helpText(appName, defaultPort);
   const args = [...argv];
   const envOrigin = env.FOSS_EARTH_AGENT_ORIGIN?.trim() || "";
-  let origin = envOrigin || "https://127.0.0.1:3600";
+  let origin = envOrigin || `https://127.0.0.1:${defaultPort}`;
   let explicitOrigin = Boolean(envOrigin);
   let token = env.FOSS_EARTH_AGENT_TOKEN?.trim() || "";
   let client = "";
@@ -84,17 +91,17 @@ export function planAgentCommand(argv, env = process.env) {
   const rest = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
-    if (arg === "--help" || arg === "-h") return { help: true, helpText: HELP };
+    if (arg === "--help" || arg === "-h") return { help: true, helpText: help };
     if (arg === "--origin") { origin = take(args, index += 1, "--origin"); explicitOrigin = true; continue; }
     if (arg === "--token") { token = take(args, index += 1, "--token"); continue; }
     if (arg === "--client") { client = take(args, index += 1, "--client"); continue; }
     if (arg === "--allow-actions") { allow = true; continue; }
     rest.push(arg);
   }
-  if (rest.length === 0) return { help: true, helpText: HELP };
+  if (rest.length === 0) return { help: true, helpText: help };
   const [command, ...tail] = rest;
   const request = commandRequest(command, tail, { client, allow });
-  return { help: false, origin, explicitOrigin, token, ...request };
+  return { help: false, origin, explicitOrigin, defaultPort, token, ...request };
 }
 
 function commandRequest(command, tail, { client, allow }) {
@@ -265,9 +272,15 @@ function decodeJpeg(dataUrl) {
 }
 
 /** Runs one command. Returns the process exit code. */
-export async function agentBridgeMain(argv, env = process.env, cwd = process.cwd(), io = { stdout: process.stdout, stderr: process.stderr }) {
+export async function agentBridgeMain(
+  argv,
+  env = process.env,
+  cwd = process.cwd(),
+  io = { stdout: process.stdout, stderr: process.stderr },
+  options = {},
+) {
   let planned;
-  try { planned = planAgentCommand(argv, env); }
+  try { planned = planAgentCommand(argv, env, options); }
   catch (error) { io.stderr.write(`${messageOf(error)}\n`); return 1; }
   if (planned.help) { io.stdout.write(planned.helpText); return 0; }
   let origin;
@@ -303,7 +316,7 @@ export async function agentBridgeMain(argv, env = process.env, cwd = process.cwd
     try { response = await once(planned.origin); }
     catch (error) {
       if (!shouldTryHttp(error, planned.explicitOrigin)) { io.stderr.write(`${messageOf(error)}\n`); return 1; }
-      try { response = await once("http://127.0.0.1:3600"); }
+      try { response = await once(`http://127.0.0.1:${planned.defaultPort}`); }
       catch (again) { io.stderr.write(`${messageOf(again)}\n`); return 1; }
     }
   }

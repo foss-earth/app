@@ -67,6 +67,8 @@ export interface RemoteAgentHostOptions {
   app: ExposedAgentApp;
   build: string;
   network: NetworkPorts;
+  /** Visible app name shown in the approval popup and pending status (defaults to "FOSS Earth"). */
+  appName?: string;
   relay?: string;
   modal?: AgentApprovalModal;
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
@@ -91,7 +93,8 @@ function defaultStorage(window: Window): Storage | null {
 
 export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAgentController {
   const { window, app, build, network } = options;
-  const modal = options.modal ?? createAgentApprovalModal(window.document);
+  const appName = options.appName?.trim() || "FOSS Earth";
+  const modal = options.modal ?? createAgentApprovalModal(window.document, { appName });
   const ownsModal = options.modal === undefined;
   const policy = createAgentAccessPolicy({
     storage: options.storage === undefined ? defaultStorage(window) : options.storage,
@@ -269,7 +272,7 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
     };
     pendingByPeer.set(peerKey, entry);
     promptQueue.push(entry);
-    sendMessage(peerKey, { type: "hello-ack", status: "pending", reason: "Waiting for approval in FOSS Earth." });
+    sendMessage(peerKey, { type: "hello-ack", status: "pending", reason: `Waiting for approval in ${appName}.` });
     emit();
     drainPromptQueue();
   };

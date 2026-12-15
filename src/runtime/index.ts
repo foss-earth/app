@@ -14,6 +14,7 @@ export type {
   TerrainNightLightMap,
   TerrainLocalLight,
   TerrainAerialPerspective,
+  TerrainFog,
   TerrainSurfaceLighting,
 } from "@foss-earth/sky/babylon";
 

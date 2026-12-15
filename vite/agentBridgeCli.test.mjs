@@ -43,6 +43,7 @@ it("plans reads and refuses an action without confirmation", () => {
   const rerenderShot = planAgentCommand(["screenshot", "--out", "frame.jpg", "--max-edge", "640", "--rerender", "--allow-actions"]);
   expect(rerenderShot.body).toEqual({ confirm: true, maxEdge: 640, rerender: true });
   expect(shouldTryHttp(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }), false)).toBe(true);
+  expect(shouldTryHttp(Object.assign(new Error("plain http"), { code: "EPROTO" }), false)).toBe(true);
   expect(shouldTryHttp(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }), true)).toBe(false);
   expect(shouldTryHttp(Object.assign(new Error("slow"), { code: "ETIMEDOUT" }), false)).toBe(false);
 });
@@ -119,4 +120,14 @@ it("prints help", async () => {
   expect(io.text()).toContain("map.ocean");
   expect(io.text()).toContain("agent:connect");
   expect(io.text()).toContain("--rerender");
+});
+
+it("uses custom defaultPort and appName for consumer apps like 0SFS and UMN-VR", async () => {
+  const planned = planAgentCommand(["state"], {}, { defaultPort: 7470, appName: "0SFS" });
+  expect(planned.origin).toBe("https://127.0.0.1:7470");
+  expect(planned.defaultPort).toBe(7470);
+  const io = capture();
+  expect(await agentBridgeMain(["--help"], {}, temporary(), io, { defaultPort: 8660, appName: "UMN Campus Tour" })).toBe(0);
+  expect(io.text()).toContain("UMN Campus Tour");
+  expect(io.text()).toContain("https://127.0.0.1:8660");
 });

@@ -406,6 +406,9 @@ describe("createGlobeApp smoke behavior", () => {
       expect.objectContaining({ googleApiKey: null }),
     );
     expect(root.querySelector(".map-source-hud .map-source-label")?.textContent).toBe("USGS Imagery");
+    const renderer = root.querySelector<HTMLElement>("#rendererModePill")!;
+    expect(renderer.dataset.renderState).toBe("idle");
+    expect(renderer.matches(".hud-chip--good, .hud-chip--bad, .is-rendering")).toBe(false);
     const inputModeControl = root.querySelector<HTMLElement>("#inputModeButton")?.closest<HTMLElement>(".input-mode-control");
     expect(inputModeControl).not.toBeNull();
     expect([
@@ -413,7 +416,7 @@ describe("createGlobeApp smoke behavior", () => {
       root.querySelector<HTMLElement>("#helpButton")!.style.order,
       inputModeControl!.style.order,
       root.querySelector<HTMLElement>("#fullscreenButton")!.style.order,
-      root.querySelector<HTMLElement>("#rendererModePill")!.style.order,
+      renderer.style.order,
       root.querySelector<HTMLElement>("#hudStatus")!.style.order,
       root.querySelector<HTMLElement>("#themeButton")!.style.order,
       root.querySelector<HTMLElement>("#settingsButton")!.style.order,

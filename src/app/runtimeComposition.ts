@@ -96,7 +96,10 @@ export function composeEarthRuntime(options: EarthRuntimeCompositionOptions): Ea
   let startupRetirement: Promise<void> | undefined;
   const closure = createBorrowedFrameClosure({
     presentation: () => presentation,
-    prepareFrame: time => { world?.prepareFrame(time); }, afterFrame: (time, rendered) => { world?.afterFrame(time, rendered); },
+    prepareFrame: (time, frameOptions) => {
+      if (frameOptions?.skipWorld) world?.prepareFrame(time, frameOptions);
+      else world?.prepareFrame(time);
+    }, afterFrame: (time, rendered) => { world?.afterFrame(time, rendered); },
     shouldKeepRendering: () => world?.shouldKeepRendering() ?? false,
     minFrameIntervalMs: () => options.presentsEveryFrame?.() ? 0 : world?.minFrameIntervalMs() ?? 0,
     stopScheduler: () => scheduler?.stop(), onFrameError: options.onFrameError,

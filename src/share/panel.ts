@@ -78,14 +78,24 @@ export function agentLine(state: RemoteAgentState): string {
   return `Connected to ${state.connectedAgents.length} agents.`;
 }
 
+export interface SharePanelOptions {
+  /** Optional relay preference store used when live sharing (`controller`) is omitted (agent-only Share tab). */
+  relay?: {
+    get(): string;
+    set(value: string): void;
+  };
+}
+
 export function createSharePanel(
   document: Document,
   element: HTMLElement,
-  controller: ShareController,
+  controller: ShareController | null,
   agent: RemoteAgentController | null = null,
+  options: SharePanelOptions = {},
 ): SharePanel {
   element.replaceChildren();
   element.classList.add("foss-earth-share");
+  element.classList.toggle("foss-earth-share--agent-only", controller === null);
   const disposers: (() => void)[] = [];
   const on = <K extends keyof HTMLElementEventMap>(target: HTMLElement, type: K, listener: (event: HTMLElementEventMap[K]) => void): void => {
     target.addEventListener(type, listener);
@@ -204,45 +214,60 @@ export function createSharePanel(
   freshRow.className = "foss-earth-choices foss-earth-share__row";
   const freshNote = paragraph(document, "The current link stops working.");
   freshRow.append(fresh, freshNote);
-  connection.append(summary, address.row, relay.row, freshRow);
-  host.append(top, linkRow, where, keys, connection);
-  element.append(guest, host, agentSection);
+  if (controller) {
+    connection.append(summary, address.row, relay.row, freshRow);
+    host.append(top, linkRow, where, keys, connection);
+    element.append(guest, host, agentSection);
+  } else {
+    guest.hidden = true;
+    host.hidden = true;
+    connection.append(summary, relay.row);
+    element.append(agentSection, connection);
+  }
 
   disposers.push(() => { guestHelp.destroy(); hostHelp.destroy(); });
 
-  on(start, "click", () => {
-    const { role, starting } = controller.state();
-    if (role === "host" || starting) controller.stop();
-    else void controller.host();
-  });
-  on(leave, "click", () => {
-    const state = controller.state();
-    if (state.role === "guest") controller.leave();
-    else if (state.invite) void controller.join(state.invite);
-  });
-  on(copy, "click", () => {
-    const text = controller.link();
-    if (!text) return;
-    const clipboard = document.defaultView?.navigator.clipboard;
-    const done = (): void => { where.textContent = "Copied. Send it to the people you want to watch."; };
-    if (clipboard) void clipboard.writeText(text).then(done, () => { link.select(); });
-    else link.select();
-  });
-  on(link, "focus", () => link.select());
-  on(keys, "change", event => {
-    const target = event.target as HTMLInputElement;
-    if (target.name === KEYS_NAME) controller.setPreferences({ keys: target.value === "share" });
-  });
-  const commitAddress = (): void => {
-    const text = address.input.value.trim();
-    const normal = text ? normalizeAppAddress(text) : "";
-    address.input.setCustomValidity(normal === null ? "Enter a web address, such as https://example.com/app/" : "");
-    if (normal === null) { address.input.reportValidity(); return; }
-    controller.setPreferences({ address: normal });
-  };
-  on(address.input, "change", commitAddress);
-  on(relay.input, "change", () => controller.setPreferences({ relay: relay.input.value.trim() }));
-  on(fresh, "click", () => { void controller.newLink(); });
+  if (controller) {
+    on(start, "click", () => {
+      const { role, starting } = controller.state();
+      if (role === "host" || starting) controller.stop();
+      else void controller.host();
+    });
+    on(leave, "click", () => {
+      const state = controller.state();
+      if (state.role === "guest") controller.leave();
+      else if (state.invite) void controller.join(state.invite);
+    });
+    on(copy, "click", () => {
+      const text = controller.link();
+      if (!text) return;
+      const clipboard = document.defaultView?.navigator.clipboard;
+      const done = (): void => { where.textContent = "Copied. Send it to the people you want to watch."; };
+      if (clipboard) void clipboard.writeText(text).then(done, () => { link.select(); });
+      else link.select();
+    });
+    on(link, "focus", () => link.select());
+    on(keys, "change", event => {
+      const target = event.target as HTMLInputElement;
+      if (target.name === KEYS_NAME) controller.setPreferences({ keys: target.value === "share" });
+    });
+    const commitAddress = (): void => {
+      const text = address.input.value.trim();
+      const normal = text ? normalizeAppAddress(text) : "";
+      address.input.setCustomValidity(normal === null ? "Enter a web address, such as https://example.com/app/" : "");
+      if (normal === null) { address.input.reportValidity(); return; }
+      controller.setPreferences({ address: normal });
+    };
+    on(address.input, "change", commitAddress);
+    on(relay.input, "change", () => controller.setPreferences({ relay: relay.input.value.trim() }));
+    on(fresh, "click", () => { void controller.newLink(); });
+  } else {
+    on(relay.input, "change", () => {
+      const next = relay.input.value.trim();
+      options.relay?.set(next);
+      agent?.setRelay(next);
+    });
+  }
 
   if (agent) {
     on(agentVisibility, "change", event => {
@@ -274,32 +299,36 @@ export function createSharePanel(
   }
 
   const render = (): void => {
-    const state = controller.state();
-    const preferences = controller.preferences();
-    const following = state.role === "guest" || (state.role === "idle" && state.invite !== null && !state.starting) || (state.starting && state.invite !== null && state.role !== "host");
-    guest.hidden = !following;
-    host.hidden = following;
-    leave.textContent = state.role === "guest" ? "Leave" : "Rejoin";
-    leave.disabled = state.starting;
-    guestStatus.textContent = guestLine(state);
+    if (controller) {
+      const state = controller.state();
+      const preferences = controller.preferences();
+      const following = state.role === "guest" || (state.role === "idle" && state.invite !== null && !state.starting) || (state.starting && state.invite !== null && state.role !== "host");
+      guest.hidden = !following;
+      host.hidden = following;
+      leave.textContent = state.role === "guest" ? "Leave" : "Rejoin";
+      leave.disabled = state.starting;
+      guestStatus.textContent = guestLine(state);
 
-    const hosting = state.role === "host";
-    start.textContent = hosting ? "Stop sharing" : state.starting ? "Cancel" : "Start sharing";
-    hostStatus.textContent = hostLine(state);
-    const text = controller.link();
-    linkRow.hidden = text === null;
-    if (text !== null && link.value !== text) link.value = text;
-    const local = isLocalAddress(controller.appAddress());
-    where.hidden = text === null;
-    if (text !== null && !where.textContent?.startsWith("Copied")) {
-      where.textContent = local
-        ? "This address only opens on this computer or network. To share with someone far away, open the published site or set a public address under Connection."
-        : "Send this link to the people you want to watch.";
+      const hosting = state.role === "host";
+      start.textContent = hosting ? "Stop sharing" : state.starting ? "Cancel" : "Start sharing";
+      hostStatus.textContent = hostLine(state);
+      const text = controller.link();
+      linkRow.hidden = text === null;
+      if (text !== null && link.value !== text) link.value = text;
+      const local = isLocalAddress(controller.appAddress());
+      where.hidden = text === null;
+      if (text !== null && !where.textContent?.startsWith("Copied")) {
+        where.textContent = local
+          ? "This address only opens on this computer or network. To share with someone far away, open the published site or set a public address under Connection."
+          : "Send this link to the people you want to watch.";
+      }
+      checkChoice(keys, KEYS_NAME, preferences.keys ? "share" : "keep");
+      if (document.activeElement !== address.input) address.input.value = preferences.address;
+      if (document.activeElement !== relay.input) relay.input.value = preferences.relay;
+      fresh.disabled = state.starting || preferences.key === null;
+    } else if (document.activeElement !== relay.input) {
+      relay.input.value = options.relay?.get() ?? "";
     }
-    checkChoice(keys, KEYS_NAME, preferences.keys ? "share" : "keep");
-    if (document.activeElement !== address.input) address.input.value = preferences.address;
-    if (document.activeElement !== relay.input) relay.input.value = preferences.relay;
-    fresh.disabled = state.starting || preferences.key === null;
 
     if (agent) {
       const agentState = agent.state();
@@ -323,7 +352,7 @@ export function createSharePanel(
       agentActionsRow.hidden = !hasConnected && !hasBlocked;
     }
   };
-  const offShare = controller.subscribe(render);
+  const offShare = controller ? controller.subscribe(render) : () => {};
   const offAgent = agent ? agent.subscribe(render) : () => {};
   render();
   return {

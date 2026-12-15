@@ -8,6 +8,7 @@ import type { MountedShare } from "./feature";
 import { SHARE_HOSTING_KEY, readShareInvite } from "./link";
 import { createSceneTracker } from "./sceneMirror";
 
+export { createAgentShare, type AgentShareApp, type AgentShareOptions, type AgentShareTab } from "./agentShare";
 export type { ShareApp, ShareOverlay } from "./appPorts";
 
 export interface LiveShare {

@@ -7,8 +7,28 @@
  * Also supports an opt-in HUD bar chip (off by default; tab-only status is default)
  * and a lazy programmatic agent port for automated bug reproduction.
  */
-import type { PlaybackOptions, RecorderAgentStatus, RecorderAppPorts, RecorderController, RecorderStateSnapshot } from "./controller";
+import type {
+  PlaybackOptions,
+  PlaybackTimingMode,
+  RecorderActivityState,
+  RecorderAgentStatus,
+  RecorderAppPorts,
+  RecorderController,
+  RecorderSkyEnvironment,
+  RecorderStateSnapshot,
+} from "./controller";
 import type { MountedCameraRecorder } from "./feature";
+
+export type {
+  PlaybackOptions,
+  PlaybackTimingMode,
+  RecorderActivityState,
+  RecorderAgentStatus,
+  RecorderAppPorts,
+  RecorderController,
+  RecorderSkyEnvironment,
+  RecorderStateSnapshot,
+};
 
 export const RECORD_TAB_ID = "host:record" as const;
 

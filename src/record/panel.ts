@@ -95,7 +95,12 @@ function checkboxRow(document: Document, labelText: string, testId: string): { r
   input.dataset.recordControl = testId;
   const text = document.createElement("span");
   text.textContent = labelText;
-  row.append(input, text);
+  const toggle = document.createElement("span");
+  toggle.className = "foss-earth-choice foss-earth-switch";
+  const knob = document.createElement("span");
+  knob.className = "foss-earth-switch__knob";
+  toggle.append(input, knob);
+  row.append(text, toggle);
   return { row, input };
 }
 
@@ -165,7 +170,8 @@ export function createRecordPanel(
   statsGrid.className = "foss-earth-record__stats";
   const elapsedStat = statCell(document, "Elapsed", "elapsed");
   const samplesStat = statCell(document, "Samples", "samples");
-  const framesStat = statCell(document, "Frames (cap/ren)", "frames");
+  const framesStat = statCell(document, "Frames", "frames");
+  framesStat.cell.title = "Captured / presented frames";
   const bufferStat = statCell(document, "Buffer", "buffer");
   statsGrid.append(elapsedStat.cell, samplesStat.cell, framesStat.cell, bufferStat.cell);
 
@@ -175,8 +181,8 @@ export function createRecordPanel(
     "Capture",
     [
       { id: "camera-only", label: "Camera only" },
-      { id: "frames", label: "Camera + Frames (ZIP)" },
-      { id: "video", label: "Camera + Video (MP4)" },
+      { id: "frames", label: "Camera + Frames (ZIP)", shortLabel: "Frames (ZIP)" },
+      { id: "video", label: "Camera + Video (MP4)", shortLabel: "Video (MP4)" },
     ],
     document,
   );
@@ -205,7 +211,10 @@ export function createRecordPanel(
   customFpsInput.dataset.recordControl = "custom-fps";
   customFpsInput.setAttribute("aria-label", "Custom target capture FPS");
   customFpsWrap.append(customFpsInput, document.createTextNode("fps"));
-  rateRow.append(rateLabel, ...fpsButtons.map(b => b.btn), customFpsWrap);
+  const fpsTrack = document.createElement("span");
+  fpsTrack.className = "foss-earth-parameter__pills";
+  fpsTrack.append(...fpsButtons.map(b => b.btn));
+  rateRow.append(rateLabel, fpsTrack, customFpsWrap);
 
   const captureDetails = document.createElement("details");
   captureDetails.className = "foss-earth-panel-section";
@@ -255,9 +264,12 @@ export function createRecordPanel(
   const pacerNote = document.createElement("p");
   pacerNote.className = "foss-earth-choices__note";
   pacerNote.style.margin = "0";
-  pacerNote.textContent = "Captures only newly rendered frames up to Max FPS — never duplicates frames when slow or idle.";
+  pacerNote.textContent = "Includes a camera track. Frames shows captured / presented frames, including generated frames.";
+  const headingRow = document.createElement("div");
+  headingRow.className = "foss-earth-record__row";
+  headingRow.append(recordHeading, statusBadge);
 
-  recordSection.append(recordHeading, statusBadge, recordBtnRow, statsGrid, captureModeGroup, rateRow, captureDetails, pacerNote);
+  recordSection.append(headingRow, recordBtnRow, statsGrid, captureModeGroup, rateRow, captureDetails, pacerNote);
 
   // ── Section 2: Playback ───────────────────────────────────────────
   const playbackSection = document.createElement("section");
@@ -321,7 +333,10 @@ export function createRecordPanel(
     return { speed, btn };
   });
   const loopCheck = checkboxRow(document, "Loop", "loop");
-  speedRow.append(speedLabel, ...speedButtons.map(b => b.btn), loopCheck.row);
+  const speedTrack = document.createElement("span");
+  speedTrack.className = "foss-earth-parameter__pills";
+  speedTrack.append(...speedButtons.map(b => b.btn));
+  speedRow.append(speedLabel, speedTrack, loopCheck.row);
 
   const timingName = `${idPrefix}-timing-mode`;
   const timingGroup = createChoiceGroup(
@@ -668,6 +683,13 @@ export function createRecordPanel(
     exportVideoBtn.disabled = !isIdle || !state.hasVideo;
     exportVideoBtn.textContent = state.videoExtension ? `Video (.${state.videoExtension})` : "Video (.mp4)";
 
+    const videoOption = captureModeGroup.querySelector<HTMLInputElement>('input[value="video"]');
+    if (videoOption) {
+      const extension = state.videoExtension ?? (/webm/i.test(state.capabilities?.videoLabel ?? "") ? "webm" : "mp4");
+      const label = `Video (${extension.toUpperCase()})`;
+      videoOption.setAttribute("aria-label", `Camera + ${label}`);
+      if (videoOption.nextElementSibling) videoOption.nextElementSibling.textContent = label;
+    }
     capNote.textContent = state.capabilities
       ? `Video encoder: ${state.capabilities.videoLabel}${state.droppedByEncoder > 0 ? ` · ${state.droppedByEncoder} skipped by encoder backpressure` : ""}`
       : "Checking browser video encoder capabilities…";

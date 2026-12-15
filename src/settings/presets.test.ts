@@ -47,6 +47,11 @@ describe("built-in presets", () => {
     expect(settings.get("map.focus.mode")).toBe("both");
 
     // Back to the device's defaults: every value that differs is listed, then reset.
+    settings.setHostDefault("renderer.upscaledResolutionScale", 1080 / 1664, "Laptop viewport");
+    settings.set("renderer.upscaledResolutionScale", 0.8);
+    settings.set("renderer.resolutionScale", 0.5);
+    settings.set("renderer.upscaling", "off");
+    settings.set("renderer.dynamicResolution", false);
     const back = settings.diffPreset(thisDevice);
     expect(back.changes).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "map.imagery.gpuBudget", from: 512, to: settings.inspect("map.imagery.gpuBudget").defaultValue }),
@@ -56,6 +61,10 @@ describe("built-in presets", () => {
     settings.applyPreset(thisDevice);
     expect(settings.inspect("map.imagery.gpuBudget").provenance).toBe("default");
     expect(settings.get("renderer.frameRateCap")).toBe(60);
+    expect(settings.get("renderer.upscaledResolutionScale")).toBe(1080 / 1664);
+    expect(settings.get("renderer.resolutionScale")).toBe(0.75);
+    expect(settings.get("renderer.upscaling")).toBe("easu");
+    expect(settings.get("renderer.dynamicResolution")).toBe(true);
     expect(settings.get("map.source.googleKey")).toBe("a key the presets never touch");
     expect(settings.matchingPreset()?.id).toBe(thisDevice.id);
   });

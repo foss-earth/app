@@ -240,6 +240,8 @@ export interface GlobeAppHandle extends GlobeHandle {
 }
 
 export interface GlobeAppOptions {
+  /** Visible app name shown in agent approval prompts (defaults to "FOSS Earth"). */
+  appName?: string;
   /** Additional native window tabs. IDs use host: to keep built-in and image tabs independent. */
   hostTabs?: readonly GlobeAppHostTab[];
   /** Explicit extra observations available to custom test links. */
@@ -729,8 +731,6 @@ export async function createGlobeApp(
     const forceFailed =
       runtime.renderer.requested !== "auto" && runtime.renderer.requested !== runtime.renderer.mode;
     rendererModePill.textContent = forceFailed ? `${rendererLabel}*` : rendererLabel;
-    rendererModePill.classList.toggle("hud-chip--good", runtime.renderer.mode === "webgpu");
-    rendererModePill.classList.toggle("hud-chip--bad", runtime.renderer.mode !== "webgpu");
   }
   // A start on WebGL says why in the log, where a visitor on a phone sees it, not only in the Renderer tab,
   // with how to get WebGPU where it can be had (docs/proposals/startup-loading.md, section 3).
@@ -1495,6 +1495,7 @@ export async function createGlobeApp(
   const liveShare = createLiveShare({
     app: {
       window, settings, scenes, viewer: sceneHost.viewer, baseUrl: appBaseUrl, build: __SOURCE_VERSION__,
+      appName: options.appName,
       camera: {
         capture: () => runtime.captureNavigationSnapshot(),
         restore: snapshot => runtime.restoreNavigationSnapshot(snapshot),

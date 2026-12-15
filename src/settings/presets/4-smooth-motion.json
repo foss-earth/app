@@ -1,7 +1,7 @@
 {
   "id": "smooth-motion",
   "name": "Smooth motion",
-  "description": "Three quarters of the pixels, coarser terrain adjusted to the frame time, and a sky computed less often in a climb: frames keep their pace while the view moves fast, and the map is softer.",
+  "description": "With upscaling enabled, the scene renders at three quarters of the output width and height. Coarser terrain adapts to frame time and the sky updates less often in a climb.",
   "values": {
     "renderer.resolutionScale": 0.75,
     "map.detail.terrain.range": { "min": 4, "max": 32 },

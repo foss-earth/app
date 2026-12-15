@@ -33,8 +33,17 @@
     "./smoothElevation": "./src/compat/smoothElevation.ts",
     "./style.css": "./src/styles/globe.css",
     "./overview-map.css": "./src/styles/overview-map.css",
+    "./agent": "./src/agent/host.ts",
+    "./share": "./src/share/index.ts",
+    "./share/agent": "./src/share/agentShare.ts",
+    "./share/agent-feature": "./src/share/agentFeature.ts",
+    "./share/feature": "./src/share/feature.ts",
+    "./record": "./src/record/index.ts",
+    "./record/feature": "./src/record/feature.ts",
     "./vite": "./vite/index.ts",
-    "./dev-server": "./scripts/dev-server.mjs"
+    "./dev-server": "./scripts/dev-server.mjs",
+    "./agent-peer": "./scripts/agent-peer.mjs",
+    "./agent-bridge": "./scripts/agent-bridge.mjs"
   },
   "bin": {},
   "scripts": {
