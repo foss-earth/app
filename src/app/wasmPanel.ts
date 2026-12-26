@@ -1,8 +1,8 @@
 /** Component execution: editable choices, explicit application, and running services. */
 import "./wasmPanel.css";
-import type { PanelSection } from "@g-ai/3d-ui/react";
-import type { ParameterValue, SettingsRegistry } from "@g-ai/3d-ui/settings";
-import { attachResetButton, checkChoice, closeHelpTooltipWithin, createChoiceGroup, createHelpTooltip, createParameterControl, createTwoPositionSlider, isolationStatus } from "@g-ai/3d-ui/browser";
+import type { PanelSection } from "@g-ai/tabs-ui/react";
+import type { ParameterValue, SettingsRegistry } from "@g-ai/tabs-ui/settings";
+import { attachResetButton, checkChoice, closeHelpTooltipWithin, createChoiceGroup, createHelpTooltip, createParameterControl, createTwoPositionSlider, isolationStatus } from "@g-ai/tabs-ui/browser";
 import { componentExecutionChoices, componentExecutionEdits, componentExecutionSettingId, wasmCorePlan,
   WASM_CORES, WASM_CORE_SETTING_IDS, WASM_MANUAL_FIELDS, WASM_PARAMETERS, WASM_SHARED_SKY_ID, WASM_THREADS_ID, WASM_TIER_ID,
   COMPUTE_PARAMETERS,

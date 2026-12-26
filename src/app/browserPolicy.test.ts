@@ -41,16 +41,17 @@ describe("elevation loader memory (L6)", () => {
   it("follows the loader's tile count, and gives the loader bands, a byte bound and kept downloads, read live", () => {
     const ids = FOSS_EARTH_PARAMETERS.map(spec => spec.id);
     const at = ids.indexOf("map.loader.cacheEntries");
-    expect(ids.slice(at + 1, at + 4)).toEqual(["map.loader.neighborBandLevels", "map.loader.cacheMiB", "map.loader.encodedMiB"]);
+    expect(ids.slice(at + 1, at + 5)).toEqual(["map.loader.neighborBandLevels", "map.loader.cacheMiB", "map.loader.encodedMiB", "map.loader.reuseEntries"]);
     const settings = createSettingsRegistry({ storage: null, deviceContext: { hardwareConcurrency: 6, deviceMemoryGiB: 8 } });
     settings.register(FOSS_EARTH_PARAMETERS);
     const policy = createEarthBrowserPolicy(settings);
     const MIB = 1024 * 1024;
-    expect(policy.terrainLoaderLimits?.()).toMatchObject({ neighborBandLevels: 4, cacheBytes: 64 * MIB, encodedBytes: 32 * MIB });
+    expect(policy.terrainLoaderLimits?.()).toMatchObject({ neighborBandLevels: 4, cacheBytes: 64 * MIB, encodedBytes: 32 * MIB, reuseEntries: 0 });
     settings.set("map.loader.neighborBandLevels", 0);
     settings.set("map.loader.cacheMiB", 256);
     settings.set("map.loader.encodedMiB", 0);
-    expect(policy.terrainLoaderLimits?.()).toMatchObject({ neighborBandLevels: 0, cacheBytes: 256 * MIB, encodedBytes: 0 });
+    settings.set("map.loader.reuseEntries", 512);
+    expect(policy.terrainLoaderLimits?.()).toMatchObject({ neighborBandLevels: 0, cacheBytes: 256 * MIB, encodedBytes: 0, reuseEntries: 512 });
   });
 });
 

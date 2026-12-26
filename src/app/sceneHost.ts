@@ -33,7 +33,7 @@ import { NAVIGATION_PRESENTATION_LAYER } from "@foss-earth/engine/babylon";
 import { createWheelGestureClassifier, ecef, enuDirection, enuFrame, type Vec3 } from "@foss-earth/engine";
 import { isSafariGestureSupported, worldViewportHeight, worldViewportRect } from "@foss-earth/engine/browser";
 import type { ReadinessPolicy } from "@foss-earth/renderer";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import type { createEarthBrowserRuntime } from "./browserRuntime";
 import type { createEarthUiHost } from "./uiHost";
 import {

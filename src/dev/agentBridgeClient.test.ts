@@ -65,6 +65,15 @@ it("registers without the page key, answers an RPC, and does not retry after sto
   const reply = calls.find(call => call.url.endsWith("/reply"));
   expect(reply?.body).toContain("\"ok\":false");
   expect(reply?.body).not.toContain(KEY);
+  const permission = { requestId: crypto.randomUUID(), method: "approve-connection", params: { address: "192.168.0.10" } };
+  controller?.enqueue(new TextEncoder().encode("event: rpc\ndata: " + JSON.stringify(permission) + "\n\n"));
+  await waitFor(() => Boolean(document.querySelector(".foss-earth-agent-modal__approve")));
+  expect(document.querySelector(".foss-earth-agent-modal")?.textContent).toContain("192.168.0.10");
+  expect(calls.filter(call => call.url.endsWith("/reply"))).toHaveLength(1);
+  document.querySelector<HTMLButtonElement>(".foss-earth-agent-modal__approve")!.click();
+  await waitFor(() => calls.some(call => call.body.includes(permission.requestId)));
+  expect(JSON.parse(calls.find(call => call.body.includes(permission.requestId))!.body).result).toBe(true);
+  expect(document.querySelector(".foss-earth-agent-modal")).toBeNull();
   const count = calls.length;
   control.stop();
   await new Promise(resolve => { setTimeout(resolve, 70); });

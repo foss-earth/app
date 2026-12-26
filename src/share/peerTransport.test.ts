@@ -4,10 +4,42 @@ import { DEFAULT_ICE_SERVERS, SHARE_ICE_SERVERS_STORAGE_KEY, parseIceServers, re
 import { guestLine, hostLine } from "./panel";
 import {
   CHUNK_PAYLOAD_BYTES, MAX_PEER_FRAME_BYTES, MAX_PEER_GUESTS, SHARE_CHANNEL_LABEL,
-  connectPeerRoom, createChunkDecoder, encodeWireChunks,
+  connectPeerRoom, createChunkDecoder, encodeWireChunks, readPeerRoute,
   type PeerDataConnectionLike, type PeerEndpointLike, type PeerFactory,
 } from "./peerTransport";
 import type { ShareState } from "./controller";
+
+describe("paired LAN detection", () => {
+  function route(address: string, remoteType = "host", localType = "host", selected = "direct") {
+    const stats = new Map<string, Record<string, unknown>>([
+      ["transport", { type: "transport", selectedCandidatePairId: selected }],
+      ["direct", { type: "candidate-pair", state: "succeeded", nominated: true, localCandidateId: "local", remoteCandidateId: "remote" }],
+      ["local", { type: "local-candidate", candidateType: localType }],
+      ["remote", { type: "remote-candidate", candidateType: remoteType, address }],
+      ["other", { type: "candidate-pair", state: "succeeded", nominated: true, localCandidateId: "local", remoteCandidateId: "internet" }],
+      ["internet", { type: "remote-candidate", candidateType: "host", address: "203.0.113.10" }],
+    ]);
+    return readPeerRoute({ peerConnection: { getStats: async () => stats } } as PeerDataConnectionLike);
+  }
+  it.each(["10.0.0.6", "172.16.2.4", "172.31.255.1", "192.168.1.4", "127.0.0.1", "::1", "::ffff:192.168.0.5", "fd01::a", "fe80::1"])(
+    "accepts a selected local host pair at %s", async address => {
+      expect(await route(address)).toEqual({ address, directLan: true });
+    },
+  );
+  it.each(["172.32.0.1", "203.0.113.1", "2001:db8::2", "unknown.local", "", "0.0.0.0", "10.100.300.9", "10.0.0.3/public"])(
+    "requires approval if %s cannot prove a LAN route", async address => {
+      expect((await route(address)).directLan).toBe(false);
+    },
+  );
+  it("never uses the first private candidate, a relay or an ambiguous path", async () => {
+    const ip = "10.0.0.8";
+    expect(await route(ip, "host", "host", "other")).toEqual({ address: "203.0.113.10", directLan: false });
+    expect((await route(ip, "host", "host", "missing")).directLan).toBe(false);
+    expect((await route(ip, "relay")).directLan).toBe(false);
+    expect((await route(ip, "host", "relay")).directLan).toBe(false);
+    expect((await route(ip, "srflx")).directLan).toBe(false);
+  });
+});
 
 function fakeTimers() {
   let now = 0;

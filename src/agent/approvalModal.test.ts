@@ -56,7 +56,7 @@ describe("createAgentApprovalModal", () => {
     modal.destroy();
   });
 
-  it("resolves deny on Escape, backdrop click, or cancel()", async () => {
+  it("stays pending across a focus change and a backdrop click, but denies on Escape or cancel", async () => {
     const modal = createAgentApprovalModal(document);
 
     const first = modal.prompt({
@@ -78,7 +78,10 @@ describe("createAgentApprovalModal", () => {
     });
     const overlay = document.querySelector<HTMLElement>(".foss-earth-agent-modal")!;
     overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(await second.promise).toBe("deny");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(overlay.hidden).toBe(false);
+    overlay.querySelector<HTMLButtonElement>(".foss-earth-agent-modal__approve")!.click();
+    expect(await second.promise).toBe("approve");
 
     const third = modal.prompt({
       clientId: "client-cancel",

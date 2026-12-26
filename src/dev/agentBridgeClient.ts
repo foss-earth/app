@@ -159,6 +159,7 @@ export function startAgentBridge(options: {
   const retryMs = options.retryMs ?? 1000;
   const lifetime = new AbortController();
   let stopped = false;
+  let cancelApproval: (() => void) | undefined;
   let heartbeatId = 0;
   let cachedEngine: ExposedAgentApp["runtime"]["engine"] | null = null;
   let frameCache: LastFrameCache | null = null;
@@ -204,10 +205,36 @@ export function startAgentBridge(options: {
     } catch { /* The next loop registers again if the channel died. */ }
   }
 
+  async function approveNetworkClient(requestId: string, params: unknown): Promise<boolean> {
+    if (cancelApproval) return false;
+    const address = (params as { address?: unknown } | null)?.address;
+    const [{ createAgentApprovalModal }] = await Promise.all([
+      import("../agent/approvalModal.ts"),
+      import("../share/share.css"),
+    ]);
+    if (stopped || cancelApproval) return false;
+    const modal = createAgentApprovalModal(document, { appName: document.title || "development" });
+    const request = modal.prompt({
+      clientId: requestId, label: "Development bridge without a pairing code",
+      address: typeof address === "string" ? address : null, priorDenials: 0, canBlock: false,
+    });
+    cancelApproval = request.cancel;
+    const timer = setTimeout(request.cancel, 300_000);
+    try { return await request.promise === "approve"; }
+    finally {
+      clearTimeout(timer);
+      modal.destroy();
+      cancelApproval = undefined;
+    }
+  }
+
   async function answer(requestId: string, method: string, params: unknown, reconnectToken: string, clientId: string): Promise<void> {
     let payload: { ok: true; result: unknown } | { ok: false; error: string };
     try {
-      payload = { ok: true, result: await handleAgentCall(method, params, ensureFrameCache()) };
+      const result = method === "approve-connection"
+        ? await approveNetworkClient(requestId, params)
+        : await handleAgentCall(method, params, ensureFrameCache());
+      payload = { ok: true, result };
     } catch (error) {
       payload = { ok: false, error: error instanceof Error ? error.message.slice(0, 400) : "The tab could not answer." };
     }
@@ -249,10 +276,14 @@ export function startAgentBridge(options: {
           try { message = JSON.parse(event.data) as { requestId?: unknown; method?: unknown; params?: unknown }; }
           catch { continue; }
           if (typeof message.requestId !== "string" || typeof message.method !== "string") continue;
-          await answer(message.requestId, message.method, message.params, reconnectToken, clientId);
+          const reply = answer(message.requestId, message.method, message.params, reconnectToken, clientId);
+          // A pending permission must not hold up the local bridge or stop us seeing a closed stream.
+          if (message.method === "approve-connection") void reply.catch(() => {});
+          else await reply;
         }
       }
     } finally {
+      cancelApproval?.();
       page.clearInterval(heartbeatId);
       current = null;
     }
@@ -261,6 +292,7 @@ export function startAgentBridge(options: {
   function stop(): void {
     if (stopped) return;
     stopped = true;
+    cancelApproval?.();
     lifetime.abort();
     page.clearInterval(heartbeatId);
     stopVisibility();

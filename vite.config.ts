@@ -14,7 +14,7 @@ import { agentBridge } from './vite/agentBridge.ts'
 import { shareRelay } from './vite/shareRelay.ts'
 import { DEFAULT_TILE_URLS, preconnect } from './vite/preconnect.ts'
 import { babylonBarrels, babylonShaderChunks } from '@foss-earth/renderer/vite'
-import { bootTerminal, browserRecovery, testPlans } from '@g-ai/3d-ui/vite'
+import { bootTerminal, browserRecovery, testPlans } from '@g-ai/tabs-ui/vite'
 
 // Both local development and the compiled artifact use the landing site's app route.
 const base = '/app/'

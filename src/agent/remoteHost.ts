@@ -10,7 +10,7 @@ import { relaySocketUrl } from "../share/link";
 import { createAgentCipher, newPairingCode } from "../share/pairingCode";
 import {
   connectPeerRoom,
-  readRemotePeerAddress,
+  readPeerRoute,
   type PeerDataConnectionLike,
   type PeerRoomConnection,
 } from "../share/peerTransport";
@@ -47,6 +47,7 @@ export interface RemoteAgentState {
   readonly problem: string | null;
   readonly connectedAgents: readonly ConnectedRemoteAgent[];
   readonly pendingCount: number;
+  readonly allowPairedLan?: boolean;
   readonly blockedCount: number;
 }
 
@@ -70,6 +71,8 @@ export interface RemoteAgentHostOptions {
   /** Visible app name shown in the approval popup and pending status (defaults to "FOSS Earth"). */
   appName?: string;
   relay?: string;
+  /** Accept a verified pairing code on a direct LAN route without another click. */
+  allowPairedLan?: boolean;
   modal?: AgentApprovalModal;
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 }
@@ -102,7 +105,7 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
 
   const listeners = new Set<() => void>();
   const peerConnections = new Map<string, PeerDataConnectionLike>();
-  const authenticated = new Map<string, ConnectedRemoteAgent>();
+  const authenticated = new Map<string, ConnectedRemoteAgent & { byLanCode?: boolean }>();
   const pendingByPeer = new Map<string, QueuedPrompt>();
   const promptQueue: QueuedPrompt[] = [];
 
@@ -219,7 +222,8 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
         return;
       }
       if (outcome === "approve") {
-        policy.approve(next.identity);
+        // A new internet connection must ask again, even if it reuses a client ID.
+        if (!options.allowPairedLan) policy.approve(next.identity);
         authenticated.set(next.peerKey, { peerKey: next.peerKey, ...next.identity });
         sendMessage(next.peerKey, { type: "hello-ack", status: "approved", host: hostSummary() });
       } else if (outcome === "block" && next.canBlock) {
@@ -240,9 +244,11 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
     if (!enabled || disposed || myGen !== generation) return;
     if (authenticated.has(peerKey) || pendingByPeer.has(peerKey)) return;
     const conn = peerConnections.get(peerKey);
-    const address = conn ? await readRemotePeerAddress(conn) : null;
+    if (!conn && isPeerRoom(transport)) return;
+    const route = conn ? await readPeerRoute(conn) : null;
+    const address = route?.address ?? null;
     if (!enabled || disposed || myGen !== generation) return;
-    if (conn && !peerConnections.has(peerKey)) return;
+    if (conn && peerConnections.get(peerKey) !== conn) return;
 
     const identity: AgentClientIdentity = { clientId, label, address };
     const evaluation = policy.evaluate(identity);
@@ -251,8 +257,11 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
       closePeerSoon(peerKey);
       return;
     }
-    if (evaluation.decision === "approved") {
-      authenticated.set(peerKey, { peerKey, ...identity });
+    // handleFrame authenticates the hello with this session's code before calling us.
+    // Never trust a client's own claim to be local or reuse a LAN grant on another route.
+    const byLanCode = options.allowPairedLan === true && route?.directLan === true;
+    if (byLanCode || evaluation.decision === "approved") {
+      authenticated.set(peerKey, { peerKey, ...identity, byLanCode });
       sendMessage(peerKey, { type: "hello-ack", status: "approved", host: hostSummary() });
       emit();
       return;
@@ -286,9 +295,22 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
     myGen: number,
   ): Promise<void> => {
     if (!enabled || disposed || myGen !== generation) return;
-    if (!authenticated.has(peerKey)) {
+    const grant = authenticated.get(peerKey);
+    if (!grant) {
       sendMessage(peerKey, { type: "reply", requestId, ok: false, error: "Not approved to control this tab." });
       return;
+    }
+    if (grant.byLanCode) {
+      // ICE can switch to another pair without closing the data channel.
+      const conn = peerConnections.get(peerKey);
+      const route = conn ? await readPeerRoute(conn) : null;
+      if (myGen !== generation || authenticated.get(peerKey) !== grant) return;
+      if (!route?.directLan || route.address !== grant.address) {
+        authenticated.delete(peerKey);
+        sendMessage(peerKey, { type: "reply", requestId, ok: false, error: "The network route changed. Please retry after approval." });
+        await handleHello(peerKey, grant.clientId, grant.label, myGen);
+        return;
+      }
     }
     if (!AGENT_METHODS.has(method)) {
       sendMessage(peerKey, { type: "reply", requestId, ok: false, error: `Unknown agent method ${method}.` });
@@ -471,6 +493,13 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
     });
   };
 
+  const rotateCode = async (reason: string): Promise<void> => {
+    if (disposed || !enabled) return;
+    policy.revokeAll();
+    teardownTransport(false, reason);
+    await startListening(newPairingCode(network.crypto));
+  };
+
   const onPageHide = (): void => {
     if (!enabled) return;
     teardownTransport(true);
@@ -485,6 +514,7 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
       problem: enabled ? problem : null,
       connectedAgents: [...authenticated.values()],
       pendingCount: pendingByPeer.size,
+      allowPairedLan: options.allowPairedLan === true,
       blockedCount: policy.blockedCount(),
     }),
     subscribe(listener) {
@@ -509,19 +539,14 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
       teardownTransport(false, "Agent visibility was turned off.");
       emit();
     },
-    async newCode() {
-      if (disposed) return;
-      policy.revokeAll();
-      const code = newPairingCode(network.crypto);
-      if (enabled) {
-        teardownTransport(false, "Pairing code was rotated.");
-        await startListening(code);
-      } else {
-        emit();
-      }
-    },
+    newCode: () => rotateCode("Pairing code was rotated."),
     disconnectAll() {
       if (!enabled) return;
+      if (options.allowPairedLan) {
+        // A disconnect would otherwise immediately authorize a redial with the old code.
+        void rotateCode("Disconnected by user.");
+        return;
+      }
       policy.revokeAll();
       cancelAllPending();
       const peers = [...authenticated.keys()];

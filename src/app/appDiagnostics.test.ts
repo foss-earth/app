@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { NullEngine, Scene } from "@babylonjs/core";
 import { fakeBrowser } from "./testFixtures/fakeBrowser";
-import { createSessionTrail, issueReportAttachment, splitIssueReport } from "@g-ai/3d-ui/diagnostics";
-import type { GameLog, GameLogEntry } from "@g-ai/3d-ui/browser";
+import { createSessionTrail, issueReportAttachment, splitIssueReport } from "@g-ai/tabs-ui/diagnostics";
+import type { GameLog, GameLogEntry } from "@g-ai/tabs-ui/browser";
 import type { SceneControllerState } from "@foss-earth/scenes/browser";
 import { FOSS_EARTH_PARAMETERS } from "../settings/catalogue";
 import { createSettingsRegistry } from "../settings/registry";

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from "vitest";
-import { createSettingsRegistry } from "@g-ai/3d-ui/settings";
+import { createSettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { createRecorderController, type RecorderAppPorts } from "./controller";
 import { createRecordPanel } from "./panel";
 import { CAMERA_TRACK_SCHEMA, CAMERA_TRACK_VERSION, type CameraTrack } from "./track";

@@ -2,13 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { createGlobeApp, type GlobeAppHandle } from "./createGlobeApp";
-import { trackViewportInsets, markBrowserAppReady } from "@g-ai/3d-ui/browser";
+import { trackPageViewport, markBrowserAppReady } from "@g-ai/tabs-ui/browser";
 import { wantsReportOnly, showReportOnly } from "./reportOnly";
 import { mountGlobeApp } from "./mountGlobeApp";
 
 vi.mock("react-dom/client", () => ({ createRoot: vi.fn() }));
 vi.mock("./createGlobeApp", () => ({ createGlobeApp: vi.fn(), getAppIdentity: vi.fn() }));
-vi.mock("@g-ai/3d-ui/browser", async importOriginal => ({ ...await importOriginal<typeof import("@g-ai/3d-ui/browser")>(), trackViewportInsets: vi.fn(), markBrowserAppReady: vi.fn() }));
+vi.mock("@g-ai/tabs-ui/browser", async importOriginal => ({ ...await importOriginal<typeof import("@g-ai/tabs-ui/browser")>(), trackPageViewport: vi.fn(), markBrowserAppReady: vi.fn() }));
 vi.mock("../shell/WindowOverlay", () => ({ WindowOverlay: () => null }));
 vi.mock("../settings/appSettings", () => ({ getAppSettings: vi.fn() }));
 vi.mock("./reportOnly", () => ({ wantsReportOnly: vi.fn(() => false), showReportOnly: vi.fn() }));
@@ -27,7 +27,7 @@ describe("mounted globe resource lifetime", () => {
     dispose.mockImplementation(() => { order.push("viewport"); });
     root = document.createElement("main"); root.innerHTML = '<div class="globe-shell"></div>';
     vi.mocked(createGlobeApp).mockResolvedValue({ destroy } as unknown as GlobeAppHandle);
-    vi.mocked(trackViewportInsets).mockReturnValue({ refresh() {}, dispose });
+    vi.mocked(trackPageViewport).mockReturnValue({ refresh() {}, setCameraPinch() {}, dispose });
     vi.mocked(createRoot).mockReturnValue({ render, unmount });
   });
 
@@ -37,11 +37,12 @@ describe("mounted globe resource lifetime", () => {
     expect(showReportOnly).toHaveBeenCalledOnce();
     expect(markBrowserAppReady).toHaveBeenCalledWith(document);
     expect(createGlobeApp).not.toHaveBeenCalled();
-    expect(trackViewportInsets).not.toHaveBeenCalled();
+    expect(trackPageViewport).not.toHaveBeenCalled();
   });
 
   it("unmounts the overlay and releases viewport observation before app resources, once", async () => {
     const app = await mountGlobeApp(root);
+    expect(trackPageViewport).toHaveBeenCalledExactlyOnceWith(window, { cameraPinch: true });
     expect(root.querySelector(".foss-earth-overlay-root")).not.toBeNull();
     app.destroy(); app.destroy();
     expect(order).toEqual(["overlay", "viewport", "app"]);

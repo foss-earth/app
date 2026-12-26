@@ -14,6 +14,8 @@ export interface AgentShareApp {
   build: string;
   /** Visible app name shown in agent approval prompts (defaults to "FOSS Earth"). */
   appName?: string;
+  /** Use the code alone for verified direct LAN connections. */
+  allowPairedLan?: boolean;
 }
 
 export interface MountedAgentShare {
@@ -35,6 +37,7 @@ export function mountAgentShare(app: AgentShareApp, element: HTMLElement): Mount
     app: app.agent,
     build: app.build,
     appName: app.appName,
+    allowPairedLan: app.allowPairedLan,
     network,
     relay,
   });

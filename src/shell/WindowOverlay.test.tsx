@@ -3,8 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { ViewerTabsSnapshot } from "@foss-earth/sphere-image/panels";
-import { SAVED_WORKSPACE_STORAGE_KEY } from "@g-ai/3d-ui/browser";
-import { createSettingsRegistry, TAB_PICKER_ID, UI_PARAMETERS } from "@g-ai/3d-ui/settings";
+import { SAVED_WORKSPACE_STORAGE_KEY } from "@g-ai/tabs-ui/browser";
+import { createSettingsRegistry, TAB_PICKER_ID, UI_PARAMETERS } from "@g-ai/tabs-ui/settings";
 import { WindowOverlay } from "./WindowOverlay";
 import type { WindowOverlayHandle } from "./WindowOverlay";
 

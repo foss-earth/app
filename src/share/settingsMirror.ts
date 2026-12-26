@@ -5,7 +5,7 @@
  * the guest's own: input, renderer, WebAssembly, loading budgets, defaults derived from the device,
  * and anything that only applies after a restart.
  */
-import type { ParameterSpec, ParameterValue, SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { ParameterSpec, ParameterValue, SettingsRegistry } from "@g-ai/tabs-ui/settings";
 
 /** Tabs whose settings fit the device or the person, not the view. */
 const DEVICE_TABS: ReadonlySet<string> = new Set(["renderer", "wasm", "controls", "navigation", "settings", "location", "new-tab", "panorama"]);

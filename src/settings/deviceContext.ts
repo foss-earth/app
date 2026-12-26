@@ -1,4 +1,4 @@
-import { readDeviceContext as readBrowserDeviceContext } from "@g-ai/3d-ui/browser";
+import { readDeviceContext as readBrowserDeviceContext } from "@g-ai/tabs-ui/browser";
 /** Legacy host convenience; UI owns the injected browser implementation. */
 export function readDeviceContext() {
   return readBrowserDeviceContext({ navigator: typeof navigator === "undefined" ? null : navigator,

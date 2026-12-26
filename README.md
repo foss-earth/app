@@ -169,9 +169,9 @@ for the protocol, mirror policy and limits.
 ### Local source
 
 The app uses every Earth library straight from its checkout. `package.json` links
-each one (`file:../../g-ai/3d-ui`), and Vite compiles their TypeScript, so a
-change in `../../g-ai/3d-ui/src` shows up in the running app without building or
-installing anything in `3d-ui/`. Only `app/` has a `node_modules`: the libraries' imports of Babylon,
+each one (`file:../../g-ai/tabs-ui`), and Vite compiles their TypeScript, so a
+change in `../../g-ai/tabs-ui/src` shows up in the running app without building or
+installing anything in `tabs-ui/`. Only `app/` has a `node_modules`: the libraries' imports of Babylon,
 React and the rest resolve from it, so there is one copy of each.
 
 - Each library's `package.json` exports have a `source` condition that points at

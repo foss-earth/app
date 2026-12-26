@@ -82,36 +82,71 @@ export interface PeerEndpointLike {
 
 export type PeerFactory = (id?: string) => PeerEndpointLike;
 
-/** Reads the remote ICE candidate IP/address from an open WebRTC connection, or null if unavailable. */
-export async function readRemotePeerAddress(connection: PeerDataConnectionLike): Promise<string | null> {
+export interface PeerRoute {
+  readonly address: string | null;
+  readonly directLan: boolean;
+}
+
+const unknownRoute: PeerRoute = { address: null, directLan: false };
+
+function localIp(address: string): boolean {
+  // Only numeric addresses from the browser. A name, including an mDNS name,
+  // or an address withheld by the browser cannot establish local access.
+  if (address.includes(":")) {
+    if (!/^[a-f0-9:.]+$/i.test(address)) return false;
+    let ip: string;
+    try { ip = new URL(`http://[${address}]/`).hostname.slice(1, -1); }
+    catch { return false; }
+    if (ip === "::1" || /^(?:f[cd][a-f0-9]{2}|fe[89ab][a-f0-9]):/.test(ip)) return true;
+    const mapped = /^::ffff:([a-f0-9]+):([a-f0-9]+)$/.exec(ip);
+    if (!mapped) return false;
+    const high = parseInt(mapped[1]!, 16);
+    const low = parseInt(mapped[2]!, 16);
+    return localIp([high >> 8, high & 255, low >> 8, low & 255].join("."));
+  }
+  const parts = address.split(".");
+  if (parts.length !== 4 || parts.some(part => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) return false;
+  const a = Number(parts[0]);
+  const b = Number(parts[1]);
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
+/** Use only the pair carrying data. An unused private ICE candidate is not evidence of a LAN connection. */
+export async function readPeerRoute(connection: PeerDataConnectionLike): Promise<PeerRoute> {
   const pc = connection.peerConnection;
-  if (!pc || typeof pc.getStats !== "function") return null;
+  if (!pc?.getStats) return unknownRoute;
   try {
     const report = await pc.getStats();
-    const remotes = new Map<string, string>();
-    let selectedRemoteId: string | null = null;
-    let fallbackRemoteId: string | null = null;
+    const stats = new Map<string, Record<string, unknown>>();
+    const selected = new Set<string>();
+    const nominated: string[] = [];
     report.forEach((stat, key) => {
-      const type = stat.type;
-      const statId = typeof stat.id === "string" ? stat.id : typeof key === "string" ? key : null;
-      if (type === "remote-candidate" && statId) {
-        const raw = typeof stat.address === "string" ? stat.address : typeof stat.ip === "string" ? stat.ip : "";
-        const cleaned = raw.trim();
-        if (cleaned) remotes.set(statId, cleaned);
-      } else if (type === "candidate-pair" && typeof stat.remoteCandidateId === "string") {
-        if (stat.state === "succeeded" && (stat.nominated === true || selectedRemoteId === null)) {
-          selectedRemoteId = stat.remoteCandidateId;
-        } else if (fallbackRemoteId === null) {
-          fallbackRemoteId = stat.remoteCandidateId;
-        }
+      const id = typeof stat.id === "string" ? stat.id : key;
+      if (id) stats.set(id, stat);
+      if (stat.type === "transport" && typeof stat.selectedCandidatePairId === "string") {
+        selected.add(stat.selectedCandidatePairId);
+      }
+      if (id && stat.type === "candidate-pair" && stat.state === "succeeded") {
+        if (stat.selected === true) selected.add(id);
+        else if (stat.nominated === true && stat.selected !== false) nominated.push(id);
       }
     });
-    if (selectedRemoteId && remotes.has(selectedRemoteId)) return remotes.get(selectedRemoteId)!;
-    if (fallbackRemoteId && remotes.has(fallbackRemoteId)) return remotes.get(fallbackRemoteId)!;
-    const first = remotes.values().next();
-    return first.done ? null : first.value;
+    // Some browsers report only the nominated pair. Ambiguity requires approval.
+    const ids = selected.size ? [...selected] : nominated;
+    if (ids.length !== 1) return unknownRoute;
+    const pair = stats.get(ids[0]!);
+    if (pair?.type !== "candidate-pair" || pair.state !== "succeeded" || typeof pair.remoteCandidateId !== "string") return unknownRoute;
+    const remote = stats.get(pair.remoteCandidateId);
+    if (remote?.type !== "remote-candidate") return unknownRoute;
+    const raw = typeof remote.address === "string" ? remote.address : remote.ip;
+    const address = typeof raw === "string" ? raw.trim() || null : null;
+    const local = typeof pair.localCandidateId === "string" ? stats.get(pair.localCandidateId) : null;
+    const directLan = local?.type === "local-candidate" && local.candidateType === "host"
+      && remote.candidateType === "host" && address !== null && localIp(address);
+    return { address, directLan };
   } catch {
-    return null;
+    return unknownRoute;
   }
 }
 

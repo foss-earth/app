@@ -21,13 +21,13 @@ import {
   MERCATOR_MAX_LAT_DEG, NIGHT_RADIANCE_UNITS, groundLightAt,
   type SkyEvaluator,
 } from "@foss-earth/sky";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { composeEarthRuntime } from "./runtimeComposition";
 import { createImmersiveFrames } from "./immersive/frames";
 import { createEarthNativeResources, attemptEarthCleanup } from "./nativeResources";
 import { gpuMemoryOwner, meterMapFetch, METERED_REQUEST_OWNERS, requestOwner } from "./resourceOwners";
 import { markBoot, markBootOnFrame } from "./bootMarks";
-import { bootStep, finishBoot } from "@g-ai/3d-ui/browser";
+import { bootStep, finishBoot } from "@g-ai/tabs-ui/browser";
 import { describeWasmCores, registerWasmCores } from "./wasmReport";
 import { registerComputeScheduling, type ComputeSchedulingService } from "./computeReport";
 

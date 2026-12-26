@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { GlobeViewState, NavigationSnapshot } from "@foss-earth/engine";
-import { createSettingsRegistry, type ParameterSpec } from "@g-ai/3d-ui/settings";
+import { createSettingsRegistry, type ParameterSpec } from "@g-ai/tabs-ui/settings";
 import { createRecorderController, type RecorderAppPorts } from "./controller";
 import { CAMERA_TRACK_SCHEMA, CAMERA_TRACK_VERSION, type CameraTrack } from "./track";
 

@@ -161,6 +161,7 @@ export class AgentRelay {
   private readonly clients = new Map<string, ClientRecord>();
   private readonly streams = new Map<string, StreamRecord>();
   private readonly pending = new Map<string, PendingRpc>();
+  private readonly networkGrants = new WeakMap<IncomingMessage["socket"], WeakMap<StreamRecord, Promise<boolean>>>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: AgentRelayOptions) {
@@ -226,6 +227,25 @@ export class AgentRelay {
     client.lastSeen = Date.now();
     if (outcome.ok) pending.resolve({ ok: true, result: redactBridgeData(outcome.result, []) });
     else pending.resolve({ ok: false, error: clip(typeof outcome.error === "string" ? outcome.error : "The tab could not answer.", 500) });
+  }
+
+  /** A bearer enables the dev bridge but does not pair a network client with a tab.
+   * Keep the grant on this socket and this page stream only. No action is queued in the page. */
+  async approveNetworkClient(clientId: string, socket: IncomingMessage["socket"]): Promise<void> {
+    const stream = this.streams.get(clientId);
+    if (!stream) throw new AgentBridgeError("The tab's channel is closed.", 409);
+    let grants = this.networkGrants.get(socket);
+    if (!grants) this.networkGrants.set(socket, grants = new WeakMap());
+    let decision = grants.get(stream);
+    if (!decision) {
+      decision = this.ask(clientId, "approve-connection", { address: socket.remoteAddress ?? null }, 300_000)
+        .then(reply => reply.ok && reply.result === true);
+      grants.set(stream, decision);
+    }
+    if (!await decision) throw new AgentBridgeError("The tab did not approve this network connection.", 403);
+    if (socket.destroyed || this.streams.get(clientId) !== stream) {
+      throw new AgentBridgeError("The connection changed while awaiting approval.", 409);
+    }
   }
 
   ask(clientId: string, method: string, params: unknown, timeoutMs?: number): Promise<{ ok: true; result: unknown } | { ok: false; error: string }> {
@@ -508,6 +528,7 @@ async function run(req: IncomingMessage, res: ServerResponse, next: Connect.Next
   if (route === "set-setting" && isSensitiveSettingId(String(params.id ?? ""))) {
     throw new AgentBridgeError("That setting is sensitive and cannot be read or changed through the agent bridge.", 403);
   }
+  if (!access.loopback) await relay.approveNetworkClient(client.id, req.socket);
   const outcome = await relay.ask(client.id, route, params);
   if (!outcome.ok) { send(res, 400, { ok: false, client: client.id, error: outcome.error }); return; }
   send(res, 200, { ok: true, client: client.id, result: outcome.result });

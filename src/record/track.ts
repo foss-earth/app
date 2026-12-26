@@ -3,7 +3,7 @@
  * antimeridian-/pole-safe interpolation (docs/docs/proposals/camera-recording-capture.html).
  */
 import type { GlobeViewState, NavigationSnapshot } from "@foss-earth/engine";
-import type { ParameterValue } from "@g-ai/3d-ui/settings";
+import type { ParameterValue } from "@g-ai/tabs-ui/settings";
 import { isSensitiveSettingId } from "../agent/redact";
 
 export const CAMERA_TRACK_SCHEMA = "foss-earth.camera-track" as const;

@@ -132,8 +132,9 @@ function createFakePeerFabric() {
           addEventListener() {},
           removeEventListener() {},
           getStats: async () => new Map<string, Record<string, unknown>>([
-            ["pair-1", { type: "candidate-pair", state: "succeeded", nominated: true, remoteCandidateId: "rc-1" }],
-            ["rc-1", { type: "remote-candidate", address: remoteIp }],
+            ["pair-1", { type: "candidate-pair", state: "succeeded", nominated: true, localCandidateId: "lc-1", remoteCandidateId: "rc-1" }],
+            ["lc-1", { type: "local-candidate", candidateType: "host" }],
+            ["rc-1", { type: "remote-candidate", address: remoteIp, candidateType: "host" }],
           ]),
         };
       }
@@ -486,6 +487,52 @@ describe("createRemoteAgentHost + createPeerAgentClient", () => {
     host.dispose();
   });
 
+  it("only skips approval for a paired LAN connection, including in the background", async () => {
+    const fabric = createFakePeerFabric();
+    const { modal, requests } = createScriptedModal(["approve", "approve", "deny"]);
+    const host = createRemoteAgentHost({
+      window: fakeWindow(), app: fakeAgentApp(), build: "0sfs", allowPairedLan: true,
+      network: makeNetwork(fabric.createPeer), modal, storage: memoryStorage(),
+    });
+    await host.enable();
+    await waitFor(() => host.state().connection === "open");
+    const code = host.state().pairingCode!;
+    const connect = async (ip: string | null) => {
+      let link: ReturnType<typeof fabric.dialGuest> | null = null;
+      const client = await createPeerAgentClient({
+        code, clientId: "same-agent", label: "Test Agent",
+        sendFrame: frame => link?.sendFrame(frame) ?? false,
+        closeTransport: async () => link?.close(),
+      });
+      link = fabric.dialGuest(client.peerId, ip);
+      link.connect(() => { void client.onOpen(); }, frame => client.onFrame(frame), reason => client.onTransportDown(reason));
+      return client;
+    };
+    const lan = await connect("192.168.1.33");
+    await expect(lan.approved).resolves.toMatchObject({ build: "0sfs" });
+    expect(requests).toHaveLength(0);
+    expect(host.state().pendingCount).toBe(0);
+    expect((await lan.rpc("state")).ok).toBe(true);
+    expect((await lan.rpc("set-view", { latDeg: 1 }, false)).ok).toBe(false);
+    await lan.close();
+    for (const ip of ["203.0.113.8", "203.0.113.8"]) {
+      const internet = await connect(ip);
+      await expect(internet.approved).resolves.toBeTruthy();
+      await internet.close();
+    }
+    const unknown = await connect(null);
+    await expect(unknown.approved).rejects.toThrow(/denied/i);
+    expect(requests.map(request => request.address)).toEqual(["203.0.113.8", "203.0.113.8", null]);
+    await unknown.close();
+    const again = await connect("192.168.1.33");
+    await again.approved;
+    host.disconnectAll();
+    expect(host.state().pairingCode).not.toBe(code);
+    expect(host.state().connectedAgents).toHaveLength(0);
+    await again.close();
+    host.dispose();
+  });
+
   it("offers Block after a first denial (matching clientId OR IP) and silently rejects blocked clients", async () => {
     const fabric = createFakePeerFabric();
     const { modal, requests } = createScriptedModal(["deny", "block", "approve"]);
@@ -560,6 +607,7 @@ describe("createRemoteAgentHost + createPeerAgentClient", () => {
       window: fakeWindow(),
       app: fakeAgentApp(),
       build: "relay-build",
+      allowPairedLan: true,
       network: makeNetwork(fabric.createPeer, relaySocket),
       relay: "wss://relay.example.org/__foss-earth/share",
       modal,
@@ -587,6 +635,7 @@ describe("createRemoteAgentHost + createPeerAgentClient", () => {
     });
 
     await expect(client.approved).resolves.toMatchObject({ build: "relay-build" });
+    expect(statuses).toContain("pending");
     const res = await client.rpc("state");
     expect(res.ok).toBe(true);
 

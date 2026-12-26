@@ -2,7 +2,7 @@ import {
   adviseRenderer, describeRendererStart, dismissAdvice, identifyBrowser, readDismissedAdvice,
   type RendererAdvice, type RendererPreferenceStorage, type RendererSelection, type RendererStartNote,
 } from "@foss-earth/renderer";
-import type { GameLog, GameLogAction } from "@g-ai/3d-ui";
+import type { GameLog, GameLogAction } from "@g-ai/tabs-ui";
 
 export interface RendererAdviceLogPorts {
   storage: RendererPreferenceStorage;

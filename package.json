@@ -85,7 +85,7 @@
     "@foss-earth/sphere-tiled-cubemap": "file:../sphere-tiled-cubemap",
     "@foss-earth/toolbar": "file:../toolbar",
     "@foss-earth/weather": "file:../weather",
-    "@g-ai/3d-ui": "file:../../g-ai/3d-ui",
+    "@g-ai/tabs-ui": "file:../../g-ai/tabs-ui",
     "3d-tiles-renderer": "0.4.24",
     "peerjs": "1.5.5",
     "qrcode": "1.5.4",

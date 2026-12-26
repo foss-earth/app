@@ -4,7 +4,7 @@
  * Every message carries its sender's id and a sequence number, so a repeated or late frame is
  * dropped, and the sender's clock, so a guest can play motion back at the pace it was made.
  */
-import type { ParameterValue } from "@g-ai/3d-ui/settings";
+import type { ParameterValue } from "@g-ai/tabs-ui/settings";
 
 export const SHARE_PROTOCOL = 1;
 

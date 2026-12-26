@@ -4,7 +4,7 @@ import { DEFAULT_TERRAIN_LOADER_LIMITS, type TerrainPreparationPolicy } from "@f
 import { createGlobeRuntimeBudgets, wasmCorePlan, terrainDecoderTier } from "@foss-earth/engine/settings";
 import { createSkyWorkerEvaluator } from "@foss-earth/sky";
 import { defaultReadinessPolicy } from "@foss-earth/renderer";
-import type { DerivedDefault, DeviceContext, ParameterSpec, SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { DerivedDefault, DeviceContext, ParameterSpec, SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import type { EarthBrowserRuntimeOptions } from "./browserRuntime";
 import { startSkySharedHelpers } from "./skySharedHelpers";
 import { skyWorkerName } from "./skyWorkerConfig";
@@ -65,6 +65,14 @@ export const TERRAIN_LOADER_MEMORY_PARAMETERS: readonly ParameterSpec[] = [
     description: "The most memory kept of elevation tiles as they were downloaded, so a tile the cache let go is decoded again without being read from the map cache or the network; 0 keeps none.",
     kind: "number", unit: "MiB", default: 32, bounds: () => ({ min: 0, max: 100000 }), step: 1,
     defaultReason: "Keeps the downloads of tiles a 64 MiB cache lets go: on the same tour 22–111 decodes used a kept download instead of the map cache, and a 96 MiB cache without any read downloads 451 times instead of 336 (audit L6, P-114).",
+    home: { tab: "basemap", section: "loading", level: "all" }, appliesLive: true,
+    source: "src/app/browserPolicy.ts",
+  },
+  {
+    id: "map.loader.reuseEntries", label: "Recently used elevation grids",
+    description: "Check this many recent tiles for heights still held by the terrain before decoding them again. Only the tile IDs and weak references are kept. Zero disables the lookup.",
+    kind: "number", unit: "count", default: 0, bounds: () => ({ min: 0, max: 100000 }), step: 1,
+    defaultReason: "Opt in to compare decode savings against the cost of tracking recent grids on your device.",
     home: { tab: "basemap", section: "loading", level: "all" }, appliesLive: true,
     source: "src/app/browserPolicy.ts",
   },
@@ -184,7 +192,8 @@ export function createEarthBrowserPolicy(settings: SettingsRegistry): Pick<Earth
     imageUploadLimits: () => ({ bytesPerFrame: p("uploadMiBPerFrame") * MIB, outstandingBytes: p("uploadOutstandingMiB") * MIB }),
     resourceParameterIds: ["sourceGpuMiB", "overlapMiB", "decodedMiB", "encodedMiB", "uploadOutstandingMiB", "requests", "decodes", "responseMiB", "requestTimeout", "uploadMiBPerFrame"].map(s => `scene.panorama.${s}`),
     terrainLoaderLimits: () => ({ maxConcurrent: n("map.loader.requests"), cacheEntries: n("map.loader.cacheEntries"), timeoutMs: n("map.loader.timeout"),
-      neighborBandLevels: n("map.loader.neighborBandLevels"), cacheBytes: n("map.loader.cacheMiB") * MIB, encodedBytes: n("map.loader.encodedMiB") * MIB }),
+      neighborBandLevels: n("map.loader.neighborBandLevels"), cacheBytes: n("map.loader.cacheMiB") * MIB, encodedBytes: n("map.loader.encodedMiB") * MIB,
+      reuseEntries: n("map.loader.reuseEntries") }),
     terrainPreparation,
     readinessPolicy: { get firstCheckIntervalMs() { return n("renderer.readiness.firstCheck"); },
       get maxCheckIntervalMs() { return Math.max(n("renderer.readiness.firstCheck"), n("renderer.readiness.maximumCheck")); },

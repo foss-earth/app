@@ -22,7 +22,7 @@ import { earthComputeScheduling } from "./computeReport";
 import { createEarthFeatureFramePreparation } from "./framePreparation";
 import type { GlobeFramePreparation } from "@foss-earth/engine/babylon";
 import { createEarthUiHost } from "./uiHost";
-import { attachBootLog, bootStep, createGameLog, type GameLogLine, type GameLogTone } from "@g-ai/3d-ui/browser";
+import { attachBootLog, bootStep, createGameLog, type GameLogLine, type GameLogTone } from "@g-ai/tabs-ui/browser";
 import { applyRendererChoice, paniniDrawnProjection } from "@foss-earth/renderer/babylon";
 import { paniniSourceToOutputNdc } from "@foss-earth/renderer";
 import { RASTER_BASE_MAP_SOURCES, resolveRasterBaseMapSource, resolveTerrainSource, type RasterBaseMapSource } from "@foss-earth/engine";
@@ -35,23 +35,23 @@ import { TERRAIN_SOURCES, type TerrainSource } from "@foss-earth/engine";
 import { getAppSettings } from "../settings/appSettings";
 import { openAccountSession } from "./accountSession";
 import { INPUT_SENSITIVITY_IDS, PERFORMANCE_HUD_METRICS, POSITION_ALTITUDE_ID, TOOLBAR_EDIT_PRIORITIES_ID, TOOLBAR_PRIORITIES, toolbarPriorityParameterId } from "../settings/catalogue";
-import { createParameterControl, type ParameterControlHandle } from "@g-ai/3d-ui/browser";
-import { createParameterSection, type ParameterSectionHandle } from "@g-ai/3d-ui/browser";
-import { createThemeControl } from "@g-ai/3d-ui/browser";
-import { attachResetButton } from "@g-ai/3d-ui/browser";
-import { createPresetsSection } from "@g-ai/3d-ui/browser";
-import { createSavedSettingsSection } from "@g-ai/3d-ui/browser";
-import { createAppFilesSection, describeAppFiles, describeIsolation } from "@g-ai/3d-ui/browser";
-import { createDiagnosticsSection } from "@g-ai/3d-ui/browser";
-import { createBugReportPanel } from "@g-ai/3d-ui/browser";
-import { createBrowserDataPanel } from "@g-ai/3d-ui/browser";
-import { stepKind } from "@g-ai/3d-ui/diagnostics";
-import { WORLD_EDGES_ID } from "@g-ai/3d-ui/settings";
+import { createParameterControl, type ParameterControlHandle } from "@g-ai/tabs-ui/browser";
+import { createParameterSection, type ParameterSectionHandle } from "@g-ai/tabs-ui/browser";
+import { createThemeControl } from "@g-ai/tabs-ui/browser";
+import { attachResetButton } from "@g-ai/tabs-ui/browser";
+import { createPresetsSection } from "@g-ai/tabs-ui/browser";
+import { createSavedSettingsSection } from "@g-ai/tabs-ui/browser";
+import { createAppFilesSection, describeAppFiles, describeIsolation } from "@g-ai/tabs-ui/browser";
+import { createDiagnosticsSection } from "@g-ai/tabs-ui/browser";
+import { createBugReportPanel } from "@g-ai/tabs-ui/browser";
+import { createBrowserDataPanel } from "@g-ai/tabs-ui/browser";
+import { stepKind } from "@g-ai/tabs-ui/diagnostics";
+import { WORLD_EDGES_ID } from "@g-ai/tabs-ui/settings";
 import { reportSecrets, startAppDiagnostics, type AppDiagnostics } from "./appDiagnostics";
 import { issueReporterFromBuild } from "./issueReporting";
-import type { IssueReporterConfig } from "@g-ai/3d-ui/diagnostics";
-import type { TestProvider, TestFeedbackSession } from "@g-ai/3d-ui/diagnostics";
-import { createTestFeedbackPanel } from "@g-ai/3d-ui/browser";
+import type { IssueReporterConfig } from "@g-ai/tabs-ui/diagnostics";
+import type { TestProvider, TestFeedbackSession } from "@g-ai/tabs-ui/diagnostics";
+import { createTestFeedbackPanel } from "@g-ai/tabs-ui/browser";
 import { keepAppFiles } from "./appFiles";
 import { getAppIdentity } from "./appIdentity";
 import { createNavigationCurvePreview } from "./navigationCurvePreview";
@@ -63,7 +63,7 @@ import type {
   GlobeLayerContext,
   GlobeViewState,
 } from "@foss-earth/engine";
-import { browserGameLogPorts, createBrowserClipboard, browserReportDownloads, GAME_LOG_SIZE_EVENT, createExternalLinkIcon } from "@g-ai/3d-ui/browser";
+import { browserGameLogPorts, createBrowserClipboard, browserReportDownloads, GAME_LOG_SIZE_EVENT, createExternalLinkIcon } from "@g-ai/tabs-ui/browser";
 import { createPoiTracking } from "@foss-earth/engine/layers";
 import { createLayerRegistry } from "@foss-earth/engine/layers";
 import { MAX_PITCH_DEG } from "@foss-earth/engine";
@@ -76,7 +76,7 @@ import {
 import { createNorthButton, type NorthButtonHandle } from "@foss-earth/toolbar/browser";
 import { createHelpModal, type HelpModalHandle } from "@foss-earth/toolbar/browser";
 import { HUD_BUTTON_IDS, hudButtonParameterId, type HudButtonId } from "@foss-earth/toolbar";
-import type { PanelSection } from "@g-ai/3d-ui/react";
+import type { PanelSection } from "@g-ai/tabs-ui/react";
 import type { WindowOverlayHandle } from "../shell/WindowOverlay";
 import { createLayersPanel, createMapSourcePanel, createOceanPanel, createOverviewMap, createRetiredSourceDialog } from "@foss-earth/engine/panels";
 import { createMapDetailController, type MapDetailController } from "@foss-earth/engine/settings";
@@ -116,7 +116,7 @@ import { SCENE_EXAMPLES } from "../scenes/examples";
 import { MIB, type ImageSessionBroker, type MediaStore } from "@foss-earth/images";
 import { createRectangleSurfaceRenderer, type RectangleSurfaceDraw } from "@foss-earth/sphere-image/babylon";
 import { isSafariGestureSupported, type TerrainDecodeWorkers } from "@foss-earth/engine/browser";
-import { observeSurfaceGeometry } from "@g-ai/3d-ui/browser";
+import { observeSurfaceGeometry } from "@g-ai/tabs-ui/browser";
 import type { ImageTabId } from "../imageTabs/imageDocuments";
 import { createRectangleImageSourceLoader } from "../imageTabs/imageSources";
 import { createImageSurfaceHost, type ImageSurfaceHost } from "../imageTabs/imageSurfaceHost";
@@ -1253,7 +1253,7 @@ export async function createGlobeApp(
   const appFilesSection = createAppFilesSection(appFiles, publishedVersion, ui.refresh, document);
   cleanup.push(() => appFilesSection.destroy());
   diagnostics.addState(async () => `App files: ${describeAppFiles(await appFiles.status())}`);
-  // Whether the page is cross-origin isolated, which a threaded core needs, and why not (3d-ui/src/browser/isolation.ts).
+  // Whether the page is cross-origin isolated, which a threaded core needs, and why not (tabs-ui/src/browser/isolation.ts).
   diagnostics.addState(() => `Isolation: ${describeIsolation(window)}`);
   // Requested and actual backend per core, from each core's own status.
   diagnostics.addState(() => `Component execution: ${JSON.stringify(earthWasmCores(browser.runtime) ?? [])}`);
@@ -1334,6 +1334,7 @@ export async function createGlobeApp(
   const positionSection = createPositionInterfaceSection(settings, { document, refresh: ui.refresh, panelStorage: ui.storage, createParameterSection });
   parameterSections.push(positionSection);
   const interfaceSections: PanelSection[] = [
+    { id: "safe-area", title: settings.getSectionTitle("interface", "safe-area"), element: sectionOf("interface", "safe-area"), defaultOpen: false },
     { id: "compass", title: settings.getSectionTitle("interface", "compass"), element: sectionOf("interface", "compass"), defaultOpen: false },
     { id: "toolbar", title: settings.getSectionTitle("interface", "toolbar"), element: toolbarSection.element, defaultOpen: false },
     { id: "position", title: settings.getSectionTitle("interface", "position"), element: positionSection.element, defaultOpen: false },

@@ -5,7 +5,7 @@
  * Zero idle overhead: no render observers or animation frames are attached while idle.
  */
 import type { GlobeViewState, NavigationSnapshot } from "@foss-earth/engine";
-import type { ParameterValue, SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { ParameterValue, SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { isSensitiveSettingId } from "../agent/redact";
 import {
   buildCaptureArchiveBlob,

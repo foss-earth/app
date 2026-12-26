@@ -253,7 +253,9 @@ function call(origin, { method, requestPath, headers, body, ca }) {
   return new Promise((resolve, reject) => {
     const url = new URL(requestPath, origin);
     const transport = url.protocol === "https:" ? httpsRequest : httpRequest;
-    const req = transport(url, { method, headers, ca, timeout: 20_000 }, (res) => {
+    // A remote dev connection can wait for the tab owner to return and approve it.
+    const timeout = isLoopbackHost(url.hostname) ? 20_000 : 320_000;
+    const req = transport(url, { method, headers, ca, timeout }, (res) => {
       const chunks = [];
       res.on("data", chunk => chunks.push(chunk));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));

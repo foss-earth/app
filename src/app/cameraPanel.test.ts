@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSectionsElement } from "@g-ai/3d-ui/browser";
-import { createSettingsRegistry } from "@g-ai/3d-ui/settings";
+import { createSectionsElement } from "@g-ai/tabs-ui/browser";
+import { createSettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { FOSS_EARTH_PARAMETERS } from "../settings/catalogue";
 import {
   createCameraPanel,

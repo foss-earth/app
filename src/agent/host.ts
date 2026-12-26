@@ -5,8 +5,8 @@
  * with identical validation and secret redaction.
  */
 import type { AbstractEngine, Camera } from "@babylonjs/core";
-import { redactIssueReport, reportSecrets } from "@g-ai/3d-ui/diagnostics";
-import { formatValue, type ParameterValue, type SettingsRegistry } from "@g-ai/3d-ui/settings";
+import { redactIssueReport, reportSecrets } from "@g-ai/tabs-ui/diagnostics";
+import { formatValue, type ParameterValue, type SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import type { AgentRecorderPort } from "../record/index.ts";
 import { readDisplayedCanvasFrame, type FrameCacheEngine, type LastFrameCache } from "./frameCache.ts";
 import { AGENT_ACTION_METHODS, AGENT_METHODS } from "./protocol.ts";

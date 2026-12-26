@@ -4,7 +4,7 @@
  * settings for the session only, the scene and the 360° image, open tabs, and the camera played back
  * smoothly. Both run on ports, so tests drive them without a browser, a globe or a network.
  */
-import type { ParameterValue } from "@g-ai/3d-ui/settings";
+import type { ParameterValue } from "@g-ai/tabs-ui/settings";
 import { createShareCipher, type ShareRole } from "./crypto";
 import { toBase64Url } from "./link";
 import { cameraKey, createPlayer, createSampler, interpolateCamera, interpolateLook, lookKey, type Player, type Timers } from "./motion";

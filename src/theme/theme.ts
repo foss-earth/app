@@ -1,8 +1,8 @@
 /** Earth host binding for the public UI controller; no eager import setup. */
-import { createThemeController, createUiTypeController, type ThemeController, type GlobeTheme } from "@g-ai/3d-ui/browser";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
+import { createThemeController, createUiTypeController, type ThemeController, type GlobeTheme } from "@g-ai/tabs-ui/browser";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { getAppSettings } from "../settings/appSettings";
-export type { GlobeTheme } from "@g-ai/3d-ui/browser";
+export type { GlobeTheme } from "@g-ai/tabs-ui/browser";
 let current: { settings: SettingsRegistry; controller: ThemeController } | null = null;
 export function bindEarthTheme(settings: SettingsRegistry, document: Document): ThemeController {
   if (current?.settings === settings) return current.controller;

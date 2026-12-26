@@ -131,8 +131,18 @@ export function createAgentApprovalModal(
       finish("deny");
     }
   };
-  const onOverlayClick = (event: MouseEvent): void => {
-    if (event.target === overlay) finish("deny");
+  // A click that brings a window back to the front can land on the backdrop.
+  // Require an explicit decision, and keep the prompt inside the fullscreen tree.
+  const placePrompt = (): void => {
+    const parent = document.fullscreenElement ?? host;
+    if (overlay.parentElement !== parent) parent.append(overlay);
+  };
+  const showPending = (): void => {
+    if (overlay.hidden || document.visibilityState === "hidden") return;
+    placePrompt();
+    if (!overlay.contains(document.activeElement)) {
+      try { denyBtn.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
   };
   const onApprove = (): void => finish("approve");
   const onDeny = (): void => finish("deny");
@@ -141,7 +151,8 @@ export function createAgentApprovalModal(
   approveBtn.addEventListener("click", onApprove);
   denyBtn.addEventListener("click", onDeny);
   blockBtn.addEventListener("click", onBlock);
-  overlay.addEventListener("click", onOverlayClick);
+  document.addEventListener("fullscreenchange", showPending);
+  document.addEventListener("visibilitychange", showPending);
   document.addEventListener("keydown", onKeyDown);
 
   return {
@@ -165,7 +176,7 @@ export function createAgentApprovalModal(
 
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       overlay.hidden = false;
-      try { denyBtn.focus(); } catch { /* ignore */ }
+      showPending();
 
       let settled = false;
       const promise = new Promise<ApprovalOutcome>(resolve => {
@@ -189,7 +200,8 @@ export function createAgentApprovalModal(
       approveBtn.removeEventListener("click", onApprove);
       denyBtn.removeEventListener("click", onDeny);
       blockBtn.removeEventListener("click", onBlock);
-      overlay.removeEventListener("click", onOverlayClick);
+      document.removeEventListener("fullscreenchange", showPending);
+      document.removeEventListener("visibilitychange", showPending);
       document.removeEventListener("keydown", onKeyDown);
       overlay.remove();
     },

@@ -1,8 +1,8 @@
 /** Legacy Earth browser defaults around public UI implementations. */
-import * as ui from "@g-ai/3d-ui/browser";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
+import * as ui from "@g-ai/tabs-ui/browser";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { getAppSettings } from "../settings/appSettings";
-export * from "@g-ai/3d-ui/browser";
+export * from "@g-ai/tabs-ui/browser";
 
 function storage() {
   try { return window.localStorage; } catch { return null; }

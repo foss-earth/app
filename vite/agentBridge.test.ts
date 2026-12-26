@@ -171,6 +171,34 @@ it("accepts loopback, including IPv6, and refuses a spoofed forwarded header", a
   expect(allowed.statusCode).toBe(200);
 });
 
+it("prompts an authenticated network socket without a pairing code before sending any tab command", async () => {
+  const bridge = relay({ mode: "lan" });
+  const tab = await connect(bridge);
+  const network = () => request("GET", "/__foss-earth/agent/state", "", {
+    address: "10.0.0.8", headers: { authorization: "Bearer " + AGENT, "x-forwarded-for": "127.0.0.1" },
+  });
+  const denied = reply();
+  const first = handle(network(), denied, bridge);
+  expect(tab.eventsRes.chunks.join("")).toContain("approve-connection");
+  expect(tab.eventsRes.chunks.join("")).toContain("10.0.0.8");
+  expect(tab.eventsRes.chunks.join("")).not.toContain('"method":"state"');
+  await answer(bridge, tab, false);
+  await first;
+  expect(denied.statusCode).toBe(403);
+
+  tab.eventsRes.chunks.length = 0;
+  const accepted = reply();
+  const second = handle(network(), accepted, bridge);
+  const permission = rpcOf(tab.eventsRes)!;
+  bridge.reply(tab.id, tab.token, permission.requestId, { ok: true, result: true });
+  tab.eventsRes.chunks.length = 0;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(tab.eventsRes.chunks.join("")).toContain('"method":"state"');
+  await answer(bridge, tab, { granted: true });
+  await second;
+  expect(accepted.statusCode).toBe(200);
+});
+
 it("requires the page token, routes one tab, and redacts the page address", async () => {
   const bridge = relay();
   const rejected = reply();

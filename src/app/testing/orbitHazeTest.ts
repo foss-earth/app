@@ -1,8 +1,8 @@
-import { checkChoice, createChoiceGroup, createChoiceNote } from "@g-ai/3d-ui/browser";
+import { checkChoice, createChoiceGroup, createChoiceNote } from "@g-ai/tabs-ui/browser";
 import type { GlobeHandle, GlobeViewState } from "@foss-earth/engine";
 import type { SkyRuntime } from "@foss-earth/sky/babylon";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
-import type { TestFeedbackSession } from "@g-ai/3d-ui/diagnostics";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
+import type { TestFeedbackSession } from "@g-ai/tabs-ui/diagnostics";
 import { mountComparisonFeedback } from "./comparisonFeedback";
 
 const HAZE = "sky.atmosphere.aerialPerspective";

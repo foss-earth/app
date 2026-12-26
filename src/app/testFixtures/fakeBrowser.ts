@@ -1,4 +1,4 @@
-import type { TrailEnvironment } from "@g-ai/3d-ui/diagnostics";
+import type { TrailEnvironment } from "@g-ai/tabs-ui/diagnostics";
 
 /** One browser's storage, shared by the pages opened on it, for tests of the trail. */
 export interface FakeBrowser {

@@ -5,12 +5,12 @@
  * it is, with its own scenes, makes the same call with its options.
  */
 import "../styles/globe.css";
-import "@g-ai/3d-ui/windowing.css";
+import "@g-ai/tabs-ui/windowing.css";
 import "@foss-earth/dev/panel.css";
 import type { Root } from "react-dom/client";
 import type { WindowOverlayHandle } from "../shell/WindowOverlay";
 import type { AppTabId } from "./GlobeOverlay";
-import { trackViewportInsets, markBrowserAppReady, whenIsolationSettled } from "@g-ai/3d-ui/browser";
+import { trackPageViewport, markBrowserAppReady, whenIsolationSettled } from "@g-ai/tabs-ui/browser";
 import { getAppSettings } from "../settings/appSettings";
 import { createGlobeApp, getAppIdentity, type GlobeAppHandle, type GlobeAppOptions } from "./createGlobeApp";
 import { showReportOnly, wantsReportOnly } from "./reportOnly";
@@ -25,8 +25,9 @@ export async function mountGlobeApp(rootElement: HTMLElement, options: Omit<Glob
   // React and the tabs' views, which the first frame does not need: they download while the globe starts.
   const overlayModules = Promise.all([import("react-dom/client"), import("./GlobeOverlay")]);
   overlayModules.catch(() => { /* reported where it is awaited, unless the globe failed first */ });
-  // Lift the fixed HUD clear of any browser toolbar overlaying the page bottom.
-  const viewportInsets = trackViewportInsets(document.documentElement, window);
+  // Lift the fixed HUD clear of any browser toolbar overlaying the page bottom,
+  // and keep the page in view if a stalled trackpad pinch zooms ahead of JS.
+  const viewport = trackPageViewport(window, { cameraPinch: true });
   // Filled once the overlay mounts; the toolbar buttons read it when clicked.
   const overlayApi: { current: WindowOverlayHandle<AppTabId> | null } = { current: null };
   let globeApp: GlobeAppHandle | null = null;
@@ -40,7 +41,7 @@ export async function mountGlobeApp(rootElement: HTMLElement, options: Omit<Glob
     // React releases feature subscriptions before the app removes their DOM.
     for (const cleanup of [
       () => overlay?.unmount(),
-      () => viewportInsets.dispose(),
+      () => viewport.dispose(),
       destroyApp,
       () => { overlayApi.current = null; overlayRoot?.remove(); },
     ]) {

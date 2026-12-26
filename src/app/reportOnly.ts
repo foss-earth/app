@@ -4,10 +4,10 @@
  * when the app stops before Settings → Diagnostics can be reached, as when it
  * stops while starting.
  */
-import { readStartupCheckpoints, redactIssueReport, buildReport, reportPage, createSessionTrail, TRAIL_STEPS_DEFAULT, type IssueReporterConfig } from "@g-ai/3d-ui/diagnostics";
-export { REPORT_ONLY_PARAMETER, wantsReportOnly, addressWithoutReport } from "@g-ai/3d-ui/diagnostics";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
-import { browserStartupEnvironment, createReportView, readBrowserReportDetails, browserTrailEnvironment, createBrowserClipboard, browserReportDownloads } from "@g-ai/3d-ui/browser";
+import { readStartupCheckpoints, redactIssueReport, buildReport, reportPage, createSessionTrail, TRAIL_STEPS_DEFAULT, type IssueReporterConfig } from "@g-ai/tabs-ui/diagnostics";
+export { REPORT_ONLY_PARAMETER, wantsReportOnly, addressWithoutReport } from "@g-ai/tabs-ui/diagnostics";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
+import { browserStartupEnvironment, createReportView, readBrowserReportDetails, browserTrailEnvironment, createBrowserClipboard, browserReportDownloads } from "@g-ai/tabs-ui/browser";
 import { effectiveReportSettings, reportSecrets } from "./appDiagnostics";
 import { issueReporterFromBuild } from "./issueReporting";
 import type { AppIdentity } from "./appIdentity";

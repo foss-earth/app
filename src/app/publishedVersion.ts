@@ -11,9 +11,9 @@
  * touched it, once for each published version; after that, and where
  * Reload an older page by itself is off, the log says so with a button.
  */
-import { askPublishedVersion as askSharedPublishedVersion, createPublishedVersionWatcher } from "@g-ai/3d-ui/browser";
-import type { GameLog, GameLogEntry, GameLogLine } from "@g-ai/3d-ui/browser";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
+import { askPublishedVersion as askSharedPublishedVersion, createPublishedVersionWatcher } from "@g-ai/tabs-ui/browser";
+import type { GameLog, GameLogEntry, GameLogLine } from "@g-ai/tabs-ui/browser";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { buildMinute } from "./appIdentity";
 import { BUILD_STAMP_META, buildStampOf, compareBuildStamps } from "./buildStamp";
 

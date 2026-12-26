@@ -1,4 +1,4 @@
-import type { TestFeedbackSession } from "@g-ai/3d-ui/diagnostics";
+import type { TestFeedbackSession } from "@g-ai/tabs-ui/diagnostics";
 
 interface ComparisonFeedbackOptions {
   document: Document;

@@ -1,19 +1,19 @@
 /** Earth tab composition. Shared UI owns docking, persistence and context lifecycle. */
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { WindowOverlay as SharedWindowOverlay, AdoptedElement, SectionsPanel, type PanelSection } from "@g-ai/3d-ui/react";
-import { browserOverlayGeometry, browserOverlayLayout, createTabPresetSave } from "@g-ai/3d-ui/browser";
-import type { WindowSearchEntry, WindowTabDefinition, WindowOverlayLogSize, WindowSlotId, WorkspaceSnapshotSource } from "@g-ai/3d-ui/windowing";
-import type { SettingsRegistry, SettingsStorage } from "@g-ai/3d-ui/settings";
+import { WindowOverlay as SharedWindowOverlay, AdoptedElement, SectionsPanel, type PanelSection } from "@g-ai/tabs-ui/react";
+import { browserOverlayGeometry, browserOverlayLayout, createTabPresetSave } from "@g-ai/tabs-ui/browser";
+import type { WindowSearchEntry, WindowTabDefinition, WindowOverlayLogSize, WindowSlotId, WorkspaceSnapshotSource } from "@g-ai/tabs-ui/windowing";
+import type { SettingsRegistry, SettingsStorage } from "@g-ai/tabs-ui/settings";
 import { browserDeviceLocation, createLocationDraftStore, LOCATION_PLACE_DRAFT_KEY, type DeviceLocationFix, type LocationDraftStore, type GeodeticLocation, type LocationSearchProvider, type LocationHostDataCodec } from "@foss-earth/engine";
 import { LocationPanel, type LocationPanelContribution } from "@foss-earth/engine/react";
 import { bindEarthLocationServices, createEarthLocationServices } from "../app/locationServices";
 import { getAppSettings } from "../settings/appSettings";
 import { POSITION_ALTITUDE_ID, type AltitudeReference } from "../settings/catalogue";
-import { TAB_PICKER_ID, WINDOWS_PRESENTATION_ID, WORLD_EDGES_ID, WORLD_RESIZE_ID } from "@g-ai/3d-ui/settings";
+import { TAB_PICKER_ID, WINDOWS_PRESENTATION_ID, WORLD_EDGES_ID, WORLD_RESIZE_ID } from "@g-ai/tabs-ui/settings";
 import { poseEditTitle, requestPoseEditStop, subscribePoseEditTitle } from "../app/poseEditor/poseEditTab";
 type WorldPresentationChoice = "auto" | "overlay" | "split";
 type WorldResize = "live" | "release";
-import { GAME_LOG_SIZE_EVENT, type GameLogSizeChange } from "@g-ai/3d-ui/browser";
+import { GAME_LOG_SIZE_EVENT, type GameLogSizeChange } from "@g-ai/tabs-ui/browser";
 import type { ViewerTabs as SphereTabs, ViewerTabsSnapshot as SphereTabsSnapshot } from "@foss-earth/sphere-image/panels";
 
 type SectionTabId = "controls" | "interface" | "settings" | "wasm";
@@ -62,7 +62,13 @@ function positionReadoutShown(): boolean {
 
 function currentLocation(getViewState: () => GeodeticLocation | null): GeodeticLocation {
   const view = getViewState();
-  return view ? { latDeg: view.latDeg, lonDeg: view.lonDeg, ...(view.zoomMeters === undefined ? {} : { zoomMeters: view.zoomMeters }), ...(view.altMeters === undefined ? {} : { altMeters: view.altMeters }) } : DEFAULT_LOCATION;
+  return view ? {
+    latDeg: view.latDeg,
+    lonDeg: view.lonDeg,
+    ...(view.zoomMeters === undefined ? {} : { zoomMeters: view.zoomMeters }),
+    ...(view.altMeters === undefined ? {} : { altMeters: view.altMeters }),
+    ...(view.altitudeAboveGroundMeters === undefined ? {} : { altitudeAboveGroundMeters: view.altitudeAboveGroundMeters }),
+  } : DEFAULT_LOCATION;
 }
 function browserStorage(): SettingsStorage | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }

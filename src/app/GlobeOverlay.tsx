@@ -1,4 +1,4 @@
-import { AdoptedElement } from "@g-ai/3d-ui/react";
+import { AdoptedElement } from "@g-ai/tabs-ui/react";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { WindowOverlay, type WindowOverlayHandle } from "../shell/WindowOverlay";
 import { imageTabDefinitions, isImageInstanceTab, OPEN_IMAGE_TAB, type ImageTabId } from "../imageTabs/imageDocuments";

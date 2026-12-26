@@ -4,7 +4,7 @@
  * - Remote agent control (off by default): enable visibility, copy or rotate a pairing code,
  *   disconnect active agents, and manage blocked clients/addresses.
  */
-import { checkChoice, createChoiceGroup, createHelpTooltip, createIconButton } from "@g-ai/3d-ui/browser";
+import { checkChoice, createChoiceGroup, createHelpTooltip, createIconButton } from "@g-ai/tabs-ui/browser";
 import type { RemoteAgentController, RemoteAgentState } from "../agent/remoteHost";
 import type { ShareController, ShareState } from "./controller";
 import { isLocalAddress, normalizeAppAddress } from "./link";
@@ -73,7 +73,9 @@ export function agentLine(state: RemoteAgentState): string {
   if (state.connection === "waiting") return `Reconnecting. ${state.problem ?? ""}`.trim();
   if (state.connection !== "open") return "Connecting…";
   if (state.pendingCount > 0) return "Approval requested. Check the popup.";
-  if (state.connectedAgents.length === 0) return "Visible. Give this pairing code to an agent.";
+  if (state.connectedAgents.length === 0) return state.allowPairedLan
+    ? "Anyone on your local network with this code can control this tab. Other connections need approval."
+    : "Visible. Give this pairing code to an agent.";
   if (state.connectedAgents.length === 1) return `Connected to ${state.connectedAgents[0]!.label}.`;
   return `Connected to ${state.connectedAgents.length} agents.`;
 }
@@ -144,7 +146,7 @@ export function createSharePanel(
     helpLabel: "Explain sharing API keys",
   });
 
-  // Agent remote control: opt-in, off by default, pairing code + approval popup.
+  // Agent remote control is opt-in and off by default.
   const agentSection = document.createElement("div");
   agentSection.className = "foss-earth-share__agent";
   const agentVisibility = createChoiceGroup(
@@ -153,7 +155,9 @@ export function createSharePanel(
     [{ id: "off", label: "Off" }, { id: "visible", label: "Visible" }],
     document,
     {
-      help: "Off by default. Turn Visible on to generate a one-session pairing code so an agent can request access over an end-to-end encrypted peer connection. Every new agent triggers an Approve/Deny popup; repeat requests after a denial also offer a Block button.",
+      help: agent?.state().allowPairedLan
+        ? "Visible creates a private code for this tab. A direct local connection with the code gets control immediately. Internet, relayed and unidentified connections need approval. Disconnect and New code both revoke the old code."
+        : "Visible creates a private code for this tab. Approve or deny a new agent in the dialog. After a denial, you can block repeated requests.",
       helpLabel: "Explain remote agent control",
     },
   );
@@ -335,8 +339,9 @@ export function createSharePanel(
       checkChoice(agentVisibility, AGENT_VISIBILITY_NAME, agentState.enabled ? "visible" : "off");
       agentStatus.textContent = agentLine(agentState);
       agentCodeRow.hidden = !agentState.enabled || !agentState.pairingCode;
-      if (agentState.pairingCode && agentCodeInput.value !== agentState.pairingCode) {
-        agentCodeInput.value = agentState.pairingCode;
+      if (agentCodeInput.value !== (agentState.pairingCode ?? "")) {
+        agentCodeInput.value = agentState.pairingCode ?? "";
+        agentNote.textContent = "";
       }
       agentNote.hidden = !agentState.enabled || !agentNote.textContent;
       const hasConnected = agentState.connectedAgents.length > 0;

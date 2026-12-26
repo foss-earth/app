@@ -1,7 +1,7 @@
 import { EARTH_BROWSER_POLICY_PARAMETERS } from "../../app/browserPolicy";
 import { currentRasterBaseMapId, DEFAULT_RASTER_BASE_MAP_ID, isKnownRasterBaseMapId } from "@foss-earth/engine";
-import type { UrlAliasResult, LegacyMigration, ParameterSpec, SettingsStorage } from "@g-ai/3d-ui/settings";
-import { THEME_LEGACY_MIGRATION } from "@g-ai/3d-ui/settings";
+import type { UrlAliasResult, LegacyMigration, ParameterSpec, SettingsStorage } from "@g-ai/tabs-ui/settings";
+import { THEME_LEGACY_MIGRATION } from "@g-ai/tabs-ui/settings";
 import { HUD_BUTTON_VISIBILITY_MIGRATION, PERFORMANCE_HUD_VISIBILITY_MIGRATION } from "@foss-earth/toolbar";
 import {
   BASEMAP_TAB, CONTROLS_PARAMETERS, CONTROLS_TAB, LAYERS_TAB, MAP_AUTO_PARAMETERS, MAP_LOADING_PARAMETERS,
@@ -70,6 +70,7 @@ export const FOSS_EARTH_SECTION_TITLES: ReadonlyArray<readonly [string, string, 
   [INTERFACE_TAB, "theme", "Theme"],
   [INTERFACE_TAB, "text", "Text"],
   [INTERFACE_TAB, "windows", "Windows"],
+  [INTERFACE_TAB, "safe-area", "Safe area"],
   [INTERFACE_TAB, "compass", "Compass"],
   [INTERFACE_TAB, "toolbar", "Toolbar"],
   [INTERFACE_TAB, "position", "Position readout"],

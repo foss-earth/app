@@ -6,7 +6,7 @@ import type { BabylonRuntime } from "@foss-earth/engine/babylon";
 import { imagePoseMatrix, transpose3, mulMat3Mat3 } from "@foss-earth/images";
 import type { ResolvedSphere } from "@foss-earth/scenes";
 import type { SceneWorldPorts, ScenePlacement } from "@foss-earth/scenes/browser";
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import type { PublishedImageViewer } from "@foss-earth/sphere-image";
 import { globeViewerMath, globeViewerPoses, createGlobeViewerNavigation } from "@foss-earth/sphere-image/globe";
 import { createGlobeViewerInput, createImageAnchorMarkers } from "@foss-earth/sphere-image/globe-browser";

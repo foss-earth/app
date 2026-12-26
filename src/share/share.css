@@ -140,6 +140,14 @@
   border-color: rgba(15, 23, 42, 0.22);
 }
 
+/* Keep access decisions above loading, flight controls and update notices. */
+.modal-overlay.foss-earth-agent-modal {
+  z-index: 13000;
+  overflow: auto;
+  pointer-events: auto;
+}
+
+.modal-overlay.foss-earth-agent-modal[hidden],
 .foss-earth-agent-modal [hidden] {
   display: none !important;
 }

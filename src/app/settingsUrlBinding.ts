@@ -1,6 +1,6 @@
 /** Earth site composition: one supplied registry follows the host's URL/history. */
-import type { SettingsRegistry } from "@g-ai/3d-ui/settings";
-import { stringifyValue, type ParameterState } from "@g-ai/3d-ui/settings";
+import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
+import { stringifyValue, type ParameterState } from "@g-ai/tabs-ui/settings";
 
 export interface EarthSettingsUrlHost {
   readUrl(): URL;

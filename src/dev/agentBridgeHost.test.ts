@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it } from "vitest";
-import { createSettingsRegistry, type ParameterSpec } from "@g-ai/3d-ui/settings";
+import { createSettingsRegistry, type ParameterSpec } from "@g-ai/tabs-ui/settings";
 import { handleAgentCall, resetAgentConsoleTap, type ExposedAgentApp } from "./agentBridgeHost.ts";
 
 const KEY = "AIzaSyA1234567890123456789012";

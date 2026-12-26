@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import type { ParameterValue } from "@g-ai/3d-ui/settings";
+import type { ParameterValue } from "@g-ai/tabs-ui/settings";
 import { newShareKey } from "./link";
 import { SHARE_CHANNEL_LABEL, type PeerDataConnectionLike, type PeerEndpointLike, type PeerFactory } from "./peerTransport";
 import type { CameraSample, LookSample, SceneShare, WorkspaceShare } from "./protocol";

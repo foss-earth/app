@@ -5,7 +5,7 @@ import type { GlobeViewState } from "@foss-earth/engine";
 import type { SceneStatus } from "@foss-earth/scenes/browser";
 import { createFrameProfileSession } from "@foss-earth/renderer/babylon";
 import { PERFORMANCE_METRIC_DEFINITIONS } from "@foss-earth/toolbar";
-import { WORLD_EDGES_ID } from "@g-ai/3d-ui/settings";
+import { WORLD_EDGES_ID } from "@g-ai/tabs-ui/settings";
 
 // Node 26+ ships an experimental localStorage global that is undefined when
 // --localStorage-file is not provided, shadowing jsdom's own implementation.
@@ -827,7 +827,10 @@ describe("createGlobeApp smoke behavior", () => {
     expect(controls("mouse")).toEqual(expect.arrayContaining(["input.mouse.orbitRate", "input.mouse.dragThreshold", "input.wheel.zoomRate"]));
     expect(controls("touch")).toEqual(expect.arrayContaining(["input.touch.orbitRate", "input.touch.panRate", "input.touch.zoomExponent"]));
     expect(controls("controller")).toContain("input.gamepad.deadzone");
-    expect(app.interfaceSections.map(({ id, title }) => [id, title])).toEqual([["compass", "Compass"], ["toolbar", "Toolbar"], ["position", "Position readout"], ["log", "Log"]]);
+    expect(app.interfaceSections.map(({ id, title }) => [id, title])).toEqual([["safe-area", "Safe area"], ["compass", "Compass"], ["toolbar", "Toolbar"], ["position", "Position readout"], ["log", "Log"]]);
+    expect([...app.interfaceSections[0]!.element.querySelectorAll("[data-parameter]")].map(element => element.getAttribute("data-parameter"))).toEqual([
+      "camera.safeAreaIndicator.fade", "camera.safeAreaIndicator.fadeOut", "camera.safeAreaIndicator.hold",
+    ]);
     expect([...app.interfaceLead.querySelectorAll("[data-settings-section]")].map(element => element.getAttribute("data-settings-section"))).toEqual([
       "interface/theme", "interface/text", "interface/windows",
     ]);

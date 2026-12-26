@@ -5,8 +5,8 @@ import {
   createParameterControl as defaultCreateParameterControl,
   type createSectionsElement,
   type ParameterControlHandle,
-} from "@g-ai/3d-ui/browser";
-import type { SettingsRegistry, SettingsStorage } from "@g-ai/3d-ui/settings";
+} from "@g-ai/tabs-ui/browser";
+import type { SettingsRegistry, SettingsStorage } from "@g-ai/tabs-ui/settings";
 import type { LensFlareState, SkyExposureTelemetry } from "@foss-earth/sky/babylon";
 import { clampPaniniShape, paniniFromHorizontalFov, paniniMiddleVerticalFovRad, STANDARD_PANINI_SHAPE, type PaniniShape } from "@foss-earth/renderer";
 import { axisFovFromVertical, isFieldOfViewAxis, verticalFovForAxis, type FieldOfViewAxis } from "@foss-earth/engine";

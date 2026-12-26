@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BabylonRuntime } from "@foss-earth/engine/babylon";
-import { createSettingsRegistry } from "@g-ai/3d-ui/settings";
+import { createSettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { createLookModel } from "@foss-earth/sphere-image";
 import { SHOW_IMAGE_ANCHORS_ID, VIEWER_PARAMETERS } from "@foss-earth/sphere-image/settings";
 import { imagePoseMatrix, transpose3 } from "@foss-earth/images";

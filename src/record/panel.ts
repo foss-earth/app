@@ -9,7 +9,7 @@
  *    and Capture during playback.
  * 3. Export: Track (.json / .ndjson), Frame Archive (.zip), Video (.mp4 / .webm).
  */
-import { checkChoice, createChoiceGroup } from "@g-ai/3d-ui/browser";
+import { checkChoice, createChoiceGroup } from "@g-ai/tabs-ui/browser";
 import type {
   CaptureContentMode,
   FrameImageFormat,

@@ -349,7 +349,7 @@ function peerShimHtml(hostPeerId, iceServers) {
   peer.on("error", (err) => {
     const type = err && err.type;
     if (type === "peer-unavailable") {
-      out({ type: "waiting", reason: "Waiting for the FOSS Earth tab to become visible..." });
+      out({ type: "waiting", reason: "Pairing code unavailable. Check the current code in Share and whether the tab uses a relay. Retrying…" });
       scheduleDial(2000);
       return;
     }
@@ -508,7 +508,7 @@ export async function runAgentPeer(argv, cliOptions = {}, cwd = process.cwd()) {
     onStatus(next, detail) {
       if (next === "handshaking") console.log("Connected to peer. Sending control request…");
       else if (next === "pending") console.log(detail || "Waiting for approval in the browser popup…");
-      else if (next === "approved") console.log("Approved by user!");
+      else if (next === "approved") console.log("Agent connection authorized.");
       else if (next === "denied" || next === "blocked" || next === "revoked") {
         console.error(detail || `Connection ${next}.`);
         void shutdown(1);
