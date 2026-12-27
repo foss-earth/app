@@ -585,6 +585,11 @@ export async function createGlobeApp(
   cleanup.push(() => diagnostics.destroy());
   // The log's history starts with the boot terminal's lines.
   attachBootLog(gameLog);
+  const showFeatureSizes = wantsDev(window.location.search);
+  setLazyFeatureLog((text, tone = "info") => {
+    if (tone === "error" || showFeatureSizes) gameLog.print({ text, tone });
+  });
+  cleanup.push(() => setLazyFeatureLog(null));
   // Asked while the renderer starts: a browser may have opened its own copy of an older page, which then reloads before it has shown anything.
   const publishedVersion = watchPublishedVersion({ settings, log: gameLog });
   cleanup.push(() => publishedVersion.dispose());
@@ -638,6 +643,7 @@ export async function createGlobeApp(
   const devRetiredTestBaseMap = resolveDevRetiredTestBaseMap();
   const browser = await createEarthBrowserRuntime(canvas, {
     ...browserPolicy,
+    onFrameError: diagnostics.frameFailed,
     framePreparation: { prepare: frame => prepareSceneFrame?.(frame) },
     googleApiKey: mapConfig.googleApiKey,
     googleCredential: explicitGoogleKey ? null : account.hosted,
@@ -1380,11 +1386,6 @@ export async function createGlobeApp(
   const skyPanel = createSkyPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now, settings, getPlace: skyPlace, getExposure: skyExposure, openDateTime: () => options.overlayApiRef?.current?.openOrSelectTab("time") });
   cleanup.push(() => skyPanel.destroy());
   const dev = createEarthDevHost(window.location.search, { document, runtime, broker: browser.broker, refresh: ui.refresh }, options.devContributions);
-  // A dev page's log says what each lazy feature cost when it loaded.
-  if (wantsDev(window.location.search)) {
-    setLazyFeatureLog(text => { gameLog.print({ text }); });
-    cleanup.push(() => setLazyFeatureLog(null));
-  }
   cleanup.push(() => dev.dispose());
   const timePanel = createDateTimePanel({
     document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now,

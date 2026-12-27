@@ -78,11 +78,13 @@ describe("the app's diagnostics", () => {
   it("includes full native GPU errors and frame health, persists their cause, and detaches on runtime replacement", async () => {
     const engine = new NullEngine(); const scene = new Scene(engine);
     const device = new EventTarget(); Object.assign(engine, { _device: device });
-    const { diagnostics, environment } = start();
+    const { diagnostics, environment, said } = start();
     try {
       diagnostics.attachRuntime({ ...fakeRuntime().runtime, renderer: { requested: "auto", mode: "webgpu", engine }, scene, isRendering: () => false });
       const message = "Validation Error Caused by: ".repeat(20) + "Buffer engine-exhaust-scene-light is destroyed";
       device.dispatchEvent(Object.assign(new Event("uncapturederror"), { error: { message } }));
+      device.dispatchEvent(Object.assign(new Event("uncapturederror"), { error: { message } }));
+      expect(said()).toEqual([{ tone: "error", text: expect.stringContaining("GPU error") }]);
       const report = await diagnostics.report();
       expect(report).toContain("Render health:");
       expect(report).toContain(message);
@@ -94,6 +96,8 @@ describe("the app's diagnostics", () => {
       const persisted = diagnostics.trail.steps().map(step => step.text).join("\n");
       expect(persisted).not.toContain("private-gpu-token");
       expect(persisted).not.toContain("private-fragment");
+      expect(said()).toHaveLength(2);
+      expect(said()[1].text).not.toContain("private-gpu-token");
       environment.flush();
       diagnostics.attachRuntime(fakeRuntime().runtime);
       device.dispatchEvent(Object.assign(new Event("uncapturederror"), { error: { message: "stale device error" } }));
@@ -113,7 +117,7 @@ describe("the app's diagnostics", () => {
       }
     }
     const device = new ShaderDevice(); Object.assign(engine, { _device: device });
-    const { diagnostics } = start();
+    const { diagnostics, said } = start();
     try {
       diagnostics.attachRuntime({ ...fakeRuntime().runtime, renderer: { requested: "auto", mode: "webgpu", engine }, scene, isRendering: () => false });
       device.createShaderModule({ code: "fn main() {}" });
@@ -135,6 +139,8 @@ describe("the app's diagnostics", () => {
       const steps = diagnostics.trail.steps().map(step => step.text);
       expect(steps.some(text => text.startsWith("Shader failure 1/") && text.includes("unknown identifier 'broken'"))).toBe(true);
       expect(steps.join("\n")).not.toContain("private-shader-token");
+      expect(said()).toEqual([{ tone: "error", text: expect.stringContaining("failed to compile") }]);
+      expect(said()[0].text).not.toContain("private-shader-token");
     } finally { diagnostics.destroy(); scene.dispose(); engine.dispose(); }
   });
   it("records effective setting changes once, leaving secrets and location values out of activity", () => {
@@ -224,6 +230,21 @@ describe("the app's diagnostics", () => {
     expect(texts()).toHaveLength(4);
   });
 
+  it("surfaces frame failures once in the log and keeps private URLs out of the message", () => {
+    const { diagnostics, said, written } = start();
+    const failure = new Error("Could not draw https://example.test/path?token=private-frame-token");
+    diagnostics.frameFailed(failure);
+    diagnostics.frameFailed(failure);
+    expect(written).toHaveLength(2);
+    expect(said()).toEqual([{ tone: "error", text: expect.stringContaining("Could not draw") }]);
+    expect(said()[0].text).not.toContain("private-frame-token");
+    diagnostics.frameFailed(new Error("Context unavailable"));
+    expect(said()).toHaveLength(2);
+    diagnostics.destroy();
+    diagnostics.frameFailed(new Error("Retirement error"));
+    expect(said()).toHaveLength(2);
+  });
+
   it("says in the log when the GPU's device is lost and when it is back", () => {
     const { diagnostics, said } = start();
     const gpu = fakeRuntime({ requested: "webgpu", mode: "webgl2", fallbackReason: "WebGPU is not available" });
@@ -231,7 +252,7 @@ describe("the app's diagnostics", () => {
     expect(diagnostics.trail.steps().at(-1)?.text).toBe("Renderer webgl2 (asked for webgpu); fell back: WebGPU is not available; apple, metal-3");
     gpu.lose();
     gpu.restore();
-    expect(said().map(entry => [entry.tone, entry.text.split(":")[0].split(".")[0]])).toEqual([["warning", "The GPU stopped drawing for this page"], ["success", "The GPU is drawing for this page again"]]);
+    expect(said().map(entry => [entry.tone, entry.text.split(":")[0].split(".")[0]])).toEqual([["error", "The GPU stopped drawing for this page"], ["success", "The GPU is drawing for this page again"]]);
   });
 
   it("makes a step of the scene, of each 360 image entered and of coming back to the map", () => {

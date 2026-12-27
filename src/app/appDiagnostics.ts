@@ -8,6 +8,7 @@ import type { RetiredMapSource } from "@foss-earth/engine";
 import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import { readBuiltFrom, type BuiltFromPart } from "./builtFrom";
 import { describeAppIdentity, describeAppIdentityBriefly, type AppIdentity } from "./appIdentity";
+import { startupFailure } from "./startupFailure";
 export { TRAIL_KEPT, TRAIL_STEPS, effectiveReportSettings, settingsNotAtDefaults } from "@g-ai/tabs-ui/diagnostics";
 
 export { reportSecrets } from "@g-ai/tabs-ui/diagnostics";
@@ -67,6 +68,8 @@ export interface AppDiagnostics {
   /** Prints to the app's log, and adds each line to the trail. */
   log: GameLog;
   trail: SessionTrail;
+  /** Rendering failures caught by the scheduler never reach window.onerror. */
+  frameFailed(error: unknown): void;
   attachRuntime(runtime: DiagnosedRuntime): void;
   /** Call with each state of the scene controller. */
   sceneChanged(state: SceneControllerState): void;
@@ -84,6 +87,7 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
   let runtime: DiagnosedRuntime | null = null, lost = 0;
   let scene: SceneControllerState | null = null, sceneKey = "", inside: string | null = null;
   let disposed = false;
+  let lastFrameError: string | undefined;
   let health: ReturnType<typeof observeRendererHealth> | undefined;
   let unsubscribeStatus: (() => void) | undefined;
   const retiredSources = new Map<string, RetiredMapSource>();
@@ -145,6 +149,14 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
   page.addEventListener("pagehide", onPageHide); page.addEventListener("pageshow", onPageShow);
   return {
     log, trail,
+    frameFailed(error) {
+      (options.console ?? console).error("Earth frame failed", error);
+      if (disposed) return;
+      const detail = redactIssueReport(startupFailure(error), reportSecrets(settings));
+      if (detail === lastFrameError) return;
+      lastFrameError = detail;
+      log.print({ tone: "error", text: `Earth could not draw a frame. ${detail}` });
+    },
     checkpoint(name, text, urgent, outcome) { capture.section(name, text, urgent); if (outcome) capture.flush(outcome); },
     attachRuntime(next) {
       if (disposed) throw new Error("Diagnostics is disposed.");
@@ -178,6 +190,7 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
           // chunk fits its 300-character line limit; bound this to 8,192 characters.
           capture.section("gpu-error.txt", message, true);
           const redacted = redactIssueReport(message, reportSecrets(settings));
+          log.print({ tone: "error", text: `GPU error. ${redacted.slice(0, 300)}` });
           const text = redacted.slice(0, 8192);
           const chunks = text.match(/[\s\S]{1,240}/g) ?? [];
           chunks.forEach((chunk, index) => trail.step(`GPU error ${index + 1}/${chunks.length}: ${chunk}`));
@@ -186,6 +199,7 @@ export function startAppDiagnostics(options: AppDiagnosticsOptions): AppDiagnost
         // The compiler's own message for a shader that failed, kept like a GPU error so it survives a reload.
         onShaderFailure: summary => {
           const redacted = redactIssueReport(summary, reportSecrets(settings));
+          log.print({ tone: "error", text: redacted.slice(0, 300) });
           capture.section("gpu-shader.txt", redacted, true);
           const chunks = redacted.slice(0, 4096).match(/[\s\S]{1,240}/g) ?? [];
           chunks.forEach((chunk, index) => trail.step(`Shader failure ${index + 1}/${chunks.length}: ${chunk}`));

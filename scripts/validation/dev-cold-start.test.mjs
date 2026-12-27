@@ -24,6 +24,8 @@ describe('dev cold-start check options', () => {
     expect(() => parseOptions(['--binary=/chrome', '--output=../outside'], {}, () => false)).toThrow(/build/);
     expect(() => parseOptions(['--binary=/chrome', '--unknown=1'], {}, () => false)).toThrow(/Unknown/);
     expect(() => parseOptions(['--binary=/a', '--binary=/b'], {}, () => false)).toThrow(/Repeated/);
+    expect(parseOptions(['--binary=/chrome', '--bridge=blocked'], {}).blockBridge).toBe(true);
+    expect(() => parseOptions(['--binary=/chrome', '--bridge=unexpected'], {})).toThrow(/--bridge/);
   });
 });
 
@@ -46,6 +48,15 @@ describe('assertColdStartClean', () => {
 
   it('accepts a single-navigation cold start with prompt boot screen, dev startup feedback, and no errors or reloads', () => {
     expect(() => assertColdStartClean(clean())).not.toThrow();
+  });
+
+  it('requires a real bridge failure and exactly one visible error in the automatically opened Log tab', () => {
+    const blocked = { ...clean(), blockBridge: true, scriptErrors: ['/app/dev/agentBridgeClient.ts'], visibleBridgeErrors: 1 };
+    expect(() => assertColdStartClean(blocked)).not.toThrow();
+    expect(() => assertColdStartClean({ ...blocked, scriptErrors: [] })).toThrow(/bridge script/);
+    expect(() => assertColdStartClean({ ...blocked, visibleBridgeErrors: 0 })).toThrow(/Log tab/);
+    expect(() => assertColdStartClean({ ...blocked, visibleBridgeErrors: 2 })).toThrow(/Log tab/);
+    expect(() => assertColdStartClean({ ...blocked, blockBridge: false })).toThrow(/script failure/);
   });
 
   it('flags 504 Outdated Optimize Dep, boot terminal failures, reloads, re-optimizations, slow boot paint, and missing dev startup status', () => {

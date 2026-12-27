@@ -8,10 +8,20 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HtmlTagDescriptor, Plugin } from "vite";
+import { optionalDevModule } from "./optionalDevModule.ts";
 
 export const HEADSET_EMULATOR_PARAMETER = "headsetEmulator";
 
 const CLIENT = fileURLToPath(new URL("../src/dev/headsetEmulator.ts", import.meta.url));
+
+// The injected client is outside Vite's HTML scan. Include transientPinch's
+// direct imports too, or the first emulated visit re-bundles and reloads the app.
+const IWER_SUBPATHS = [
+  "lib/private.js",
+  "lib/input/XRInputSource.js",
+  "lib/device/XRTrackedInput.js",
+  "lib/utils/control-math.js",
+];
 
 /** Whether a page request asks for the emulated headset. */
 export function headsetEmulatorRequested(url: string | undefined): boolean {
@@ -21,8 +31,7 @@ export function headsetEmulatorRequested(url: string | undefined): boolean {
 
 /** The script that installs the emulated headset, before the page's own, under the dev server's `base`. */
 export function headsetEmulatorTag(base: string, client = CLIENT): HtmlTagDescriptor {
-  const src = `${base.endsWith("/") ? base : `${base}/`}@fs${client.split(path.sep).join("/")}`;
-  return { tag: "script", attrs: { type: "module", src }, injectTo: "head-prepend" };
+  return optionalDevModule(base, client, "Headset emulator", "before-app");
 }
 
 /**
@@ -45,10 +54,10 @@ export function headsetEmulator(): Plugin {
     name: "foss-earth-headset-emulator",
     apply: "serve",
     config(config) {
-      // Prepared with the other dependencies, so a first emulated page does not reload the dev server's.
       const root = path.resolve(config.root ?? process.cwd());
       const dependency = headsetEmulatorDependency({ fromApp: resolvesFrom(path.join(root, "package.json")), fromEmulator: resolvesFrom(CLIENT) });
-      return dependency ? { optimizeDeps: { include: [dependency] } } : undefined;
+      if (!dependency) return;
+      return { optimizeDeps: { include: [dependency, ...IWER_SUBPATHS.map(entry => `${dependency}/${entry}`)] } };
     },
     configResolved(config) { base = config.base; },
     transformIndexHtml(_html, context) {

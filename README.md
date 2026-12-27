@@ -69,6 +69,13 @@ on that. The other commands are `npm run typecheck`,
 single-navigation cold start with `--force` and zero `504` reloads), `npm run build`
 (output in `dist/`, built for the `/app/` route) and `npm run preview`.
 
+If the dev agent bridge or the requested headset emulator fails to load, the
+globe still opens. A new error opens **Log** automatically, including an error
+that arrived before the tabs were ready. A floating log shows it in place.
+Warnings and repeat counts leave your selected tab alone.
+`npm run check:cold-start -- --bridge=blocked` blocks a bridge import in Chrome
+and verifies a single navigation, a visible globe and one error in the Log tab.
+
 For local-only development use `npm run dev -- --host localhost`. HTTPS setup
 requires `openssl`; startup fails clearly if a certificate cannot be created.
 

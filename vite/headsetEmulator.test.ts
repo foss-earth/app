@@ -19,13 +19,18 @@ describe("headsetEmulator", () => {
     expect(transform("/app/")).toBeUndefined();
     expect(transform("/app/?bench=1")).toBeUndefined();
     const [tag] = transform("/app/?headsetEmulator=quest3&bench=1") as ReturnType<typeof headsetEmulatorTag>[];
-    expect(tag).toMatchObject({ tag: "script", injectTo: "head-prepend", attrs: { type: "module" } });
+    expect(tag).toMatchObject({ tag: "script", injectTo: "head-prepend", attrs: { type: "module", "data-boot-optional": "Headset emulator" } });
+    expect(tag.attrs!.async).toBeFalsy();
     expect(String(tag.attrs!.src)).toMatch(/^\/app\/@fs\/.*\/src\/dev\/headsetEmulator\.ts$/);
   });
 
   it("prepares the emulator with the dev server's other dependencies where it is installed", () => {
     const plugin = headsetEmulator();
-    expect(call(plugin.config, { root: path.resolve(import.meta.dirname, "..") })).toEqual({ optimizeDeps: { include: ["iwer"] } });
+    expect(call(plugin.config, { root: path.resolve(import.meta.dirname, "..") })).toEqual({
+      optimizeDeps: { include: [
+        "iwer", "iwer/lib/private.js", "iwer/lib/input/XRInputSource.js", "iwer/lib/device/XRTrackedInput.js", "iwer/lib/utils/control-math.js",
+      ] },
+    });
     expect(call(plugin.config, { root: path.parse(import.meta.dirname).root })).toBeUndefined();
   });
 
@@ -43,7 +48,7 @@ describe("headsetEmulator", () => {
   });
 
   it("serves the script under any base", () => {
-    expect(headsetEmulatorTag("/", "/a/b.ts").attrs).toEqual({ type: "module", src: "/@fs/a/b.ts" });
-    expect(headsetEmulatorTag("/tour", "/a/b.ts").attrs).toEqual({ type: "module", src: "/tour/@fs/a/b.ts" });
+    expect(headsetEmulatorTag("/", "/a/b.ts").attrs?.src).toBe("/@fs/a/b.ts");
+    expect(headsetEmulatorTag("/tour", "/a/b.ts").attrs?.src).toBe("/tour/@fs/a/b.ts");
   });
 });

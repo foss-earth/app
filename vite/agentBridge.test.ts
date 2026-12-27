@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { afterEach, expect, it } from "vitest";
-import { AgentRelay, agentBridge, agentBridgeApplies, handleAgentBridgeRequest } from "./agentBridge.ts";
+import { AgentRelay, agentBridge, agentBridgeApplies, agentBridgeTag, handleAgentBridgeRequest } from "./agentBridge.ts";
 
 const PAGE = "p".repeat(64);
 const AGENT = "a".repeat(64);
@@ -123,6 +123,14 @@ it("stays out of build, preview, and the test runner", () => {
   expect(agentBridgeApplies({ command: "serve", mode: "development" }, { FOSS_EARTH_AGENT_BRIDGE: "off" })).toBe(false);
   expect(agentBridgeApplies({ command: "serve", mode: "development" }, {})).toBe(true);
   expect(() => agentBridgeApplies({ command: "serve", mode: "development" }, { FOSS_EARTH_AGENT_BRIDGE: "nope" })).toThrow(/local, lan, or off/);
+});
+
+it("loads the optional agent bridge independently after the boot error listener is installed", () => {
+  expect(agentBridgeTag("/app", "/dev/agentBridgeClient.ts")).toEqual({
+    tag: "script",
+    injectTo: "body",
+    attrs: { type: "module", src: "/app/@fs/dev/agentBridgeClient.ts", async: true, "data-boot-optional": "Agent bridge" },
+  });
 });
 
 it("writes the bearer without the page token and replaces only the assignment", () => {

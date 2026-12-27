@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import type { Connect, HtmlTagDescriptor, Plugin } from "vite";
 import { AGENT_ACTION_METHODS, AGENT_MAX_FRAME_BYTES, AGENT_METHODS, parseAgentRouteParams } from "../src/agent/protocol.ts";
 import { isSensitiveSettingId, redactBridgeData, redactPageUrl } from "../src/agent/redact.ts";
+import { optionalDevModule } from "./optionalDevModule.ts";
 
 export const AGENT_PREFIX = "/__foss-earth/agent";
 const PAGE_TOKEN_PLACEHOLDER = "FOSS_EARTH_AGENT_PAGE_TOKEN";
@@ -539,8 +540,7 @@ export function createAgentRelay(options: AgentRelayOptions): AgentRelay {
 }
 
 export function agentBridgeTag(base: string, client = CLIENT): HtmlTagDescriptor {
-  const prefix = base.endsWith("/") ? base : `${base}/`;
-  return { tag: "script", attrs: { type: "module", src: `${prefix}@fs${client.split(path.sep).join("/")}` }, injectTo: "head-prepend" };
+  return optionalDevModule(base, client, "Agent bridge", "async");
 }
 
 export interface AgentBridgePluginOptions {

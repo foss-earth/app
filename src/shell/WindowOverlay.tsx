@@ -14,7 +14,7 @@ import { TAB_PICKER_ID, WINDOWS_PRESENTATION_ID, WORLD_EDGES_ID, WORLD_RESIZE_ID
 import { poseEditTitle, requestPoseEditStop, subscribePoseEditTitle } from "../app/poseEditor/poseEditTab";
 type WorldPresentationChoice = "auto" | "overlay" | "split";
 type WorldResize = "live" | "release";
-import { GAME_LOG_SIZE_EVENT, type GameLogSizeChange } from "@g-ai/tabs-ui/browser";
+import { GAME_LOG_SIZE_EVENT, revealGameLogErrors, type GameLogSizeChange } from "@g-ai/tabs-ui/browser";
 import type { ViewerTabs as SphereTabs, ViewerTabsSnapshot as SphereTabsSnapshot } from "@foss-earth/sphere-image/panels";
 
 type SectionTabId = "controls" | "interface" | "settings" | "wasm";
@@ -85,7 +85,7 @@ function TabPresetSave({ settings, tab, what }: { settings: SettingsRegistry; ta
 }
 
 export interface WindowOverlayHandle<TabId extends string = never> {
-  openOrSelectTab(tabId: BuiltInTabId | TabId): void;
+  openOrSelectTab(tabId: BuiltInTabId | TabId | "log"): void;
   /**
    * What a toolbar button does: shows the tab, or closes it when it is already
    * the one showing.
@@ -207,9 +207,11 @@ export function WindowOverlay<TabId extends string = never>({
   onBugReportShow, sphereTabs, leavePhoto, locationSearchProvider, onDeviceLocation,
   enableAirportPresets = false, locationContribution, locationHostDataCodec,
   locationDraft, observeLocation, settings: suppliedSettings, storage: suppliedStorage,
-  overlayApiRef, onBeforeCloseTab, onTabVisibility,
+  overlayApiRef: suppliedOverlayApiRef, onBeforeCloseTab, onTabVisibility,
 }: WindowOverlayProps<TabId>) {
   type OverlayTabId = BuiltInTabId | TabId | "log";
+  const localOverlayApiRef = useRef<WindowOverlayHandle<TabId> | null>(null);
+  const overlayApiRef = suppliedOverlayApiRef ?? localOverlayApiRef;
   if (enableAirportPresets && !locationContribution) {
     throw new Error("Airport presets require the flight host's Location contribution.");
   }
@@ -294,6 +296,11 @@ export function WindowOverlay<TabId extends string = never>({
   useEffect(() => {
     if (testFeedbackTab) overlayApiRef?.current?.openOrSelectTab("test-feedback");
   }, [testFeedbackTab, overlayApiRef]);
+  useEffect(() => {
+    if (!logIsTab) return;
+    const log = document.getElementById("app-log");
+    if (log) return revealGameLogErrors(log, () => overlayApiRef.current?.openOrSelectTab("log"));
+  }, [logIsTab, overlayApiRef]);
   const sectionTabs: Partial<Record<SectionTabId, readonly PanelSection[]>> = {
     ...(controlsSections ? { controls: controlsSections } : {}),
     ...(interfaceSections ? { interface: interfaceSections } : {}),

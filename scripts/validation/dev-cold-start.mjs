@@ -8,6 +8,8 @@
  * - the boot terminal surfaces live dev-server startup status + loading bar,
  * - the app loads cleanly on the first navigation without 504 Outdated Optimize Dep
  *   responses, boot-terminal failures, or automatic Vite re-optimization reloads.
+ * With --bridge=blocked, one import of the optional agent bridge must fail
+ * and the page must open its Log tab with a single error.
  */
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -15,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createLogger, createServer } from 'vite';
 import { openHeadlessChrome } from '@foss-earth/browser-testing/chrome';
+import { agentBridgeTag } from '../../vite/agentBridge.ts';
 
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -28,7 +31,7 @@ function utcStamp() {
 
 export function parseOptions(argv, env = process.env, exists = existsSync) {
   const values = new Map();
-  const names = new Set(['binary', 'output', 'timeout', 'settle']);
+  const names = new Set(['binary', 'output', 'timeout', 'settle', 'bridge']);
   for (const arg of argv) {
     const match = /^--([^=]+)=(.+)$/.exec(arg);
     if (!match || !names.has(match[1])) throw new Error(`Unknown or malformed option: ${arg}`);
@@ -37,6 +40,7 @@ export function parseOptions(argv, env = process.env, exists = existsSync) {
   }
   const binary = values.get('binary') ?? env.CHROME_BINARY ?? env.CHROME_BIN ?? (process.platform === 'darwin' && exists(MAC_CHROME) ? MAC_CHROME : '');
   if (!binary) throw new Error('No Chrome binary found; pass --binary=<path> or set CHROME_BINARY.');
+  if (values.has('bridge') && values.get('bridge') !== 'blocked') throw new Error('Expected --bridge=blocked.');
   const output = path.resolve(APP_ROOT, values.get('output') ?? path.join('build', 'cold-start', utcStamp()));
   const buildRoot = path.join(APP_ROOT, 'build') + path.sep;
   if (!output.startsWith(buildRoot)) throw new Error('Output directory must stay under app/build/.');
@@ -50,6 +54,7 @@ export function parseOptions(argv, env = process.env, exists = existsSync) {
   return {
     binary,
     output,
+    blockBridge: values.has('bridge'),
     timeoutMs: parseMs('timeout', DEFAULT_TIMEOUT_MS),
     settleMs: parseMs('settle', DEFAULT_SETTLE_MS),
   };
@@ -58,7 +63,7 @@ export function parseOptions(argv, env = process.env, exists = existsSync) {
 /** Pure acceptance check over the observed cold-start telemetry. */
 export function assertColdStartClean(observed) {
   const problems = [];
-  if (!observed?.ready) problems.push('App did not reach ready state (.foss-earth-overlay-root with visible #globeCanvas).');
+  if (!observed?.ready) problems.push('App did not reach ready state (first frame drawn, globe and overlay visible).');
   if (observed?.navigations !== 1) problems.push(`Expected 1 navigation on cold start, observed ${observed?.navigations ?? 0}.`);
   if ((observed?.http504s?.length ?? 0) > 0) problems.push(`Observed ${observed.http504s.length} HTTP 504 Outdated Optimize Dep response(s).`);
   if ((observed?.httpErrors?.length ?? 0) > 0) problems.push(`Observed ${observed.httpErrors.length} dev-server HTTP >= 400 error(s).`);
@@ -67,6 +72,14 @@ export function assertColdStartClean(observed) {
   if ((observed?.viteReoptimizations?.length ?? 0) > 0) problems.push(`Vite re-optimized dependencies mid-load (${observed.viteReoptimizations.length} time(s)): ${observed.viteReoptimizations.join(' | ')}`);
   if ((observed?.vitePreTransformErrors?.length ?? 0) > 0) problems.push(`Vite logged ${observed.vitePreTransformErrors.length} missing optimized dep pre-transform error(s).`);
   if ((observed?.pageExceptions?.length ?? 0) > 0) problems.push(`Observed ${observed.pageExceptions.length} uncaught page exception(s): ${observed.pageExceptions[0]}`);
+  if (observed?.blockBridge) {
+    if (observed.scriptErrors?.length !== 1 || !observed.scriptErrors[0].includes('agentBridgeClient.ts')) {
+      problems.push('Expected only the agent bridge script to fail.');
+    }
+    if (observed.visibleBridgeErrors !== 1) problems.push('Expected one visible agent bridge error in the Log tab after startup.');
+  } else if (observed?.scriptErrors?.length) {
+    problems.push(`Unexpected script failure: ${observed.scriptErrors[0]}`);
+  }
   if (observed?.requireDevStatus && !observed?.devStartupObserved) {
     problems.push('Boot terminal did not display dev-server startup status and active loading bar while Vite optimized dependencies.');
   }
@@ -170,6 +183,7 @@ export async function runColdStartCheck(options) {
     httpErrors: [],
     bootFailures: [],
     scriptErrors: [],
+    blockBridge: options.blockBridge,
     bootError: null,
     pageExceptions: [],
     devStartupObserved: false,
@@ -195,6 +209,7 @@ export async function runColdStartCheck(options) {
     const { sessionId } = await chrome.send('Target.attachToTarget', { targetId, flatten: true });
     await chrome.send('Page.enable', {}, sessionId);
     await chrome.send('Network.enable', {}, sessionId);
+    if (options.blockBridge) await chrome.send('Network.setBlockedURLs', { urls: ['*/dev/agentBridgeHost.ts*'] }, sessionId);
     await chrome.send('Runtime.enable', {}, sessionId);
     await chrome.send('Page.addScriptToEvaluateOnNewDocument', { source: BOOT_OBSERVER_SCRIPT }, sessionId);
 
@@ -205,6 +220,11 @@ export async function runColdStartCheck(options) {
       root: APP_ROOT,
       cacheDir,
       customLogger,
+      // Exercise the real tag without starting a relay or replacing a developer's session.
+      plugins: options.blockBridge ? [{
+        name: 'cold-start-bridge',
+        transformIndexHtml: () => [agentBridgeTag('/app/')],
+      }] : [],
       optimizeDeps: { force: true },
       server: { host: '127.0.0.1', port: 0, strictPort: false },
     });
@@ -264,6 +284,7 @@ export async function runColdStartCheck(options) {
             const bootError = document.querySelector(".boot-error")?.textContent?.trim() ?? null;
             return {
               overlay: Boolean(document.querySelector(".foss-earth-overlay-root")),
+              firstFrame: performance.getEntriesByName("boot:first-frame").length > 0,
               canvasVisible: Boolean(rect && rect.width > 100 && rect.height > 100 && getComputedStyle(canvas).visibility === "visible"),
               bootError,
             };
@@ -272,7 +293,7 @@ export async function runColdStartCheck(options) {
         }, sessionId);
         const state = evalResult.result?.value;
         if (state?.bootError) observed.bootError = state.bootError;
-        if (state?.overlay && state?.canvasVisible) {
+        if (state?.overlay && state?.canvasVisible && state?.firstFrame) {
           observed.ready = true;
           observed.readyMs = Date.now() - startedAt;
           break;
@@ -285,6 +306,16 @@ export async function runColdStartCheck(options) {
 
     // Wait briefly after readiness to catch any delayed lazy-import re-optimization reload.
     await new Promise(resolve => setTimeout(resolve, options.settleMs));
+
+    if (options.blockBridge) {
+      const result = await chrome.send('Runtime.evaluate', {
+        expression: `document.getElementById('foss-earth-boot') ? 0 :
+          [...document.querySelectorAll('.foss-earth-log-tab #app-log .game-log__line[data-tone="error"]')]
+            .filter(line => line.offsetHeight > 0 && line.textContent.includes('Agent bridge')).length`,
+        returnByValue: true,
+      }, sessionId);
+      observed.visibleBridgeErrors = result.result?.value;
+    }
 
     const optimizer = server.environments.client.depsOptimizer;
     if (optimizer) {
@@ -329,6 +360,7 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
     http504s: report.observed.http504s.length,
     httpErrors: report.observed.httpErrors.length,
     bootFailures: report.observed.bootFailures.length,
+    visibleBridgeErrors: report.observed.visibleBridgeErrors,
     viteReoptimizations: report.observed.viteReoptimizations.length,
     vitePreTransformErrors: report.observed.vitePreTransformErrors.length,
     optimizedDepsCount: report.observed.finalOptimizedDeps.length,

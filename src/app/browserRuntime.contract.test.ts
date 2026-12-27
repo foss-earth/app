@@ -104,6 +104,21 @@ async function host(beforeRuntime?: (scene: Scene) => void, google: { googleApiK
   } catch (error) { canvas.remove(); scene.dispose(); engine.dispose(); throw error; }
 }
 describe("Earth browser host over exact installed runtime contracts", () => {
+  it("hands off the loading screen to the log if the renderer stops before its first frame", async () => {
+    const boot = { step: vi.fn(), fail: vi.fn(), done: vi.fn() };
+    vi.stubGlobal("__fossEarthBoot", boot);
+    const f = await host();
+    try {
+      const failure = new Error("GPU did not begin the first frame");
+      vi.spyOn(f.engine, "beginFrame").mockImplementation(() => { throw failure; });
+      const frames = vi.mocked(window.requestAnimationFrame).mock.calls.slice();
+      for (const [frame] of frames) frame(performance.now());
+      expect(f.onFrameError).toHaveBeenCalledWith(failure);
+      expect(boot.fail).toHaveBeenCalledOnce();
+      expect(boot.done).not.toHaveBeenCalled();
+    } finally { await f.dispose(); }
+  });
+
   it("starts the globe without the Google 3D Tiles code unless it starts on Google, and loads it once when Google asks", async () => {
     const f = await host();
     try {

@@ -27,7 +27,7 @@ import { createImmersiveFrames } from "./immersive/frames";
 import { createEarthNativeResources, attemptEarthCleanup } from "./nativeResources";
 import { gpuMemoryOwner, meterMapFetch, METERED_REQUEST_OWNERS, requestOwner } from "./resourceOwners";
 import { markBoot, markBootOnFrame } from "./bootMarks";
-import { bootStep, finishBoot } from "@g-ai/tabs-ui/browser";
+import { bootStep, failBoot, finishBoot } from "@g-ai/tabs-ui/browser";
 import { describeWasmCores, registerWasmCores } from "./wasmReport";
 import { registerComputeScheduling, type ComputeSchedulingService } from "./computeReport";
 
@@ -265,7 +265,12 @@ export async function createEarthBrowserRuntime(canvas: HTMLCanvasElement, optio
     const pagePlatform = createBrowserRendererPlatform({ window, document, canvas });
     composition = composeEarthRuntime({ canvas, renderer, scene, settings, clock,
       frames: immersive.port, presentsEveryFrame: () => immersive.presenting,
-      isHidden: () => immersive.isHidden(() => document.hidden), fatalFramePolicy: "stop", onFrameError: options.onFrameError,
+      isHidden: () => immersive.isHidden(() => document.hidden), fatalFramePolicy: "stop",
+      onFrameError(error) {
+        // A stopped scheduler cannot deliver the first frame that normally hides the terminal.
+        try { options.onFrameError(error); }
+        finally { failBoot("The renderer stopped before it could draw the globe. Try reloading the page."); }
+      },
       resourceWork: resources.resourceWork, disposeHost, whenHostSettled: async () => { await hostRetirement; },
       onWorldStartupRetirement(drain) { startupRetirements.add(drain); },
       gpuMemoryOwner,

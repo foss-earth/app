@@ -49,6 +49,19 @@ describe("lazy features", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("logs one named error for a failed import shared by two callers, even without a build map", async () => {
+    const features = createLazyFeatures(() => ({ document, search: "", connection: () => undefined, idle: callback => callback() }));
+    const log = vi.fn();
+    features.setLog(log);
+    const failure = new Error("Cannot load https://example.test/editor?token=private");
+    const load = vi.fn().mockRejectedValueOnce(failure).mockResolvedValue({ mount: "editor" });
+    const editor = features.define({ id: "editor", label: "the editor", prefetch: "never", load });
+    const results = await Promise.allSettled([editor.load(), editor.load()]);
+    expect(results).toEqual(Array(2).fill({ status: "rejected", reason: failure }));
+    expect(log.mock.calls).toEqual([["Could not load the editor.", "error"]]);
+    await expect(editor.load()).resolves.toEqual({ mount: "editor" });
+  });
+
   it("fetches a feature's chunks one at a time without running them, and each chunk once", () => {
     const { features, links, finish } = page(MAP);
     const load = vi.fn();

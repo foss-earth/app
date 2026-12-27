@@ -15,6 +15,7 @@ import { wantsDev } from "@foss-earth/dev";
 import { LAZY_FEATURES_ELEMENT_ID, type LazyFeatureChunks } from "./lazyFeatureChunks";
 
 export type LazyPrefetch = "intent" | "idle" | "never";
+type FeatureLog = (text: string, tone?: "info" | "error") => void;
 
 export interface LazyFeatureOptions<T> {
   id: string;
@@ -58,7 +59,7 @@ const SLOW = new Set(["slow-2g", "2g"]);
 export function createLazyFeatures(environment: () => LazyFeatureEnvironment) {
   const features: Defined[] = [];
   let chunks: Record<string, LazyFeatureChunks> | null = null;
-  let log: ((text: string) => void) | null = null;
+  let log: FeatureLog | null = null;
   let idleStarted = false;
   let watching = false;
   // Prefetching takes one chunk at a time; intent goes before idle.
@@ -139,6 +140,9 @@ export function createLazyFeatures(environment: () => LazyFeatureEnvironment) {
           return module;
         }, (error: unknown) => {
           loading = null;
+          // One notice per import, even when several callers share it. Callers
+          // still get the original failure so they can offer a retry.
+          log?.(`Could not load ${feature.label}.`, "error");
           throw error;
         });
         return loading;
@@ -169,8 +173,8 @@ export function createLazyFeatures(environment: () => LazyFeatureEnvironment) {
         root.removeEventListener("focusin", onIntent);
       };
     },
-    /** Where "Loaded … (… KB)" goes: the game log on a `?dev=1` page. Null stops it. */
-    setLog(next: ((text: string) => void) | null): void { log = next; },
+    /** Reports failed imports and the sizes of successfully loaded chunks. */
+    setLog(next: FeatureLog | null): void { log = next; },
   };
 }
 

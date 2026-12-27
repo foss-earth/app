@@ -5,8 +5,45 @@ import { expect, it, vi } from "vitest";
 import type { ViewerTabsSnapshot } from "@foss-earth/sphere-image/panels";
 import { SAVED_WORKSPACE_STORAGE_KEY } from "@g-ai/tabs-ui/browser";
 import { createSettingsRegistry, TAB_PICKER_ID, UI_PARAMETERS } from "@g-ai/tabs-ui/settings";
+import { createGameLog } from "../app/shellCompatibility";
 import { WindowOverlay } from "./WindowOverlay";
 import type { WindowOverlayHandle } from "./WindowOverlay";
+
+it.each([390, 1280])("reveals new errors in Log, including one before the tabs mount, at %i px", async width => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  const overlayApiRef: { current: WindowOverlayHandle | null } = { current: null };
+  const log = createGameLog();
+  const areaTab = document.createElement("div");
+  const showingLog = () => host.querySelector(".foss-earth-log-tab #app-log") === log.element;
+  const render = () => act(async () => root.render(<WindowOverlay
+    getViewState={() => null} setViewState={() => {}} storage={null}
+    locationSearchProvider={async () => []} overlayApiRef={overlayApiRef} areaTab={areaTab} />));
+  try {
+    const startup = log.print({ text: "Agent bridge failed", tone: "error" });
+    await render();
+    expect(showingLog()).toBe(true);
+    await act(async () => overlayApiRef.current!.openOrSelectTab("area"));
+    await render();
+    await act(async () => {
+      startup.update({ text: "Agent bridge failed twice", tone: "error" });
+      log.print({ text: "Reconnecting", tone: "warning" });
+    });
+    expect(areaTab.isConnected).toBe(true);
+    expect(showingLog()).toBe(false);
+    const task = log.print({ text: "Loading", tone: "progress" });
+    await act(async () => task.update({ text: "Loading failed", tone: "error" }));
+    expect(showingLog()).toBe(true);
+    await act(async () => { log.print({ text: "Another error", tone: "error" }); });
+    expect(showingLog()).toBe(true);
+    expect(host.querySelectorAll('[data-tab-id="log"]')).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+    log.destroy(); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  }
+});
 
 it("opens Select area from the tab list", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
