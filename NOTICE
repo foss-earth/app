@@ -1,5 +1,15 @@
-FOSS Earth source code is licensed under GNU Affero General Public License version 3.0 only; see LICENSE.
+g-licence Version 1.0
 
-The project may also offer separately negotiated commercial terms to copyright holders' customers. Those terms do not modify the AGPL grant.
+FOSS Earth original source code is licensed under g-licence Version 1.0 (see
+LICENSE), a source-available copyleft license.
 
-Third-party packages, map and terrain data, online services, and trademarks have their own notices and terms.
+Free use (with share-alike and network source-sharing obligations) is permitted
+ONLY for non-commercial use and commercial use earning US$1,000 per month or
+less (US$12,000 per rolling 12 months).
+
+A separate written Commercial License is REQUIRED for commercial use exceeding
+US$1,000 per month, or for any proprietary/closed-source use at any revenue
+level. See COMMERCIAL_LICENSE.md.
+
+Third-party packages, map and terrain data, online services, and trademarks
+have their own notices and terms.

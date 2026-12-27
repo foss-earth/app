@@ -275,7 +275,7 @@ specifications and the UI and rendering guidance, see
 
 - [Code of conduct](https://github.com/foss-earth/.github/blob/main/CODE_OF_CONDUCT.md)
 - [Contributing](https://github.com/foss-earth/.github/blob/main/CONTRIBUTING.md)
-- [AGPL-3.0 license](LICENSE)
+- [g-licence v1.0](LICENSE) (free ≤ US$1,000/month with share-alike & network source sharing; [Commercial License](COMMERCIAL_LICENSE.md) required above US$1,000/month or for closed-source use)
 - [Security](https://github.com/foss-earth/.github/blob/main/SECURITY.md)
 
 Keep [NOTICE](NOTICE), [commercial licensing](COMMERCIAL_LICENSE.md) and
