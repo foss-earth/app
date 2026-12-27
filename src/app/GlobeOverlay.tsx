@@ -1,21 +1,22 @@
 import { AdoptedElement } from "@g-ai/tabs-ui/react";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { WindowOverlay, type WindowOverlayHandle } from "../shell/WindowOverlay";
-import { imageTabDefinitions, isImageInstanceTab, OPEN_IMAGE_TAB, type ImageTabId } from "../imageTabs/imageDocuments";
-import { ImageSurfaceBody, OpenImageTab } from "../imageTabs/ImageTabs";
+import { imageTabDefinitions, isImageInstanceTab, IMAGES_TAB, type ImageTabId } from "../imageTabs/imageDocuments";
+import { ImageSurfaceBody } from "../imageTabs/ImageTabs";
 import { useImageDocuments } from "../imageTabs/useImageTabs";
 import type { GlobeAppHandle } from "./createGlobeApp";
 import { offerHeadsetTab } from "./immersive/headsetPanel";
-import { AddImageTab, ADD_IMAGE_TAB } from "./addImage/AddImageTab";
+import { ImagesTab } from "./addImage/ImagesTab";
 import type { HostTabId } from "./hostTabs";
 
-export type AppTabId = "dev" | typeof ADD_IMAGE_TAB | ImageTabId | HostTabId;
+export type AppTabId = "dev" | ImageTabId | HostTabId;
 
-/** The window overlay with the app's own tabs: Dev, Open image and one per open image. */
+/** The window overlay with the app's own tabs: Dev, Images and one per open image. */
 export function GlobeOverlay({ app, overlayApi }: { app: GlobeAppHandle; overlayApi: { current: WindowOverlayHandle<AppTabId> | null } }) {
   const images = app.imageTabs;
   const documents = useImageDocuments(images);
-  const tabs = useMemo(() => [...(app.hostTabs ?? []).map(({ id, label }) => ({ id, label })), { id: ADD_IMAGE_TAB, label: "Add image" } as const, ...(app.devTab ? [{ id: "dev" as const, label: app.devTab.title }] : []), ...imageTabDefinitions(documents)], [app, documents]);
+  const insidePhoto = useSyncExternalStore(app.photos.subscribe, app.photos.active);
+  const tabs = useMemo(() => [...(app.hostTabs ?? []).map(({ id, label }) => ({ id, label })), ...(app.devTab ? [{ id: "dev" as const, label: app.devTab.title }] : []), ...imageTabDefinitions(documents)], [app, documents]);
   // The overlay's handle is set in its own layout effect, which runs before this one.
   useLayoutEffect(() => {
     const handle = overlayApi.current;
@@ -33,8 +34,7 @@ export function GlobeOverlay({ app, overlayApi }: { app: GlobeAppHandle; overlay
     renderAdditionalTab={tabId => {
       const hostTab = app.hostTabs?.find(tab => tab.id === tabId);
       if (hostTab) return <AdoptedElement element={hostTab.element} />;
-      if (tabId === ADD_IMAGE_TAB) return <AddImageTab app={app} />;
-      if (tabId === OPEN_IMAGE_TAB) return <OpenImageTab host={images} />;
+      if (tabId === IMAGES_TAB) return <ImagesTab app={app} />;
       if (isImageInstanceTab(tabId)) return <ImageSurfaceBody host={images} tabId={tabId} />;
       return app.devTab ? <AdoptedElement element={app.devTab.element} /> : null;
     }}
@@ -72,6 +72,7 @@ export function GlobeOverlay({ app, overlayApi }: { app: GlobeAppHandle; overlay
     browserDataTab={app.browserDataTab}
     onBugReportShow={app.onBugReportShow}
     sphereTabs={app.sphereTabs}
+    leavePhoto={insidePhoto ? app.photos.exit : undefined}
     overlayApiRef={overlayApi}
   />;
 }

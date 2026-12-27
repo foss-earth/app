@@ -89,9 +89,11 @@ it from the address bar. Existing `?key=` / `?googleKey=` links and saved keys
 still work; `gkey` takes precedence. Existing `FOSS_EARTH_GOOGLE_KEY` environment
 setups are accepted as a legacy fallback.
 
-QR codes appear automatically in interactive terminals and are omitted from
-captured output and CI logs. `FOSS_EARTH_DEV_QR=on npm run dev` forces a QR when
-output is redirected; `--no-qr` takes precedence. Agents stop their temporary
+QR codes appear last in interactive terminals when the terminal is large enough
+to fit them cleanly, and are omitted from captured output, CI logs, or smaller
+terminals (resize the terminal and press `u + enter` to try again).
+`FOSS_EARTH_DEV_QR=on npm run dev` forces a QR when output is redirected or to
+bypass the size check; `--no-qr` takes precedence. Agents stop their temporary
 servers after checking; to test a change yourself, run `npm run dev` in this
 repo in your own terminal.
 

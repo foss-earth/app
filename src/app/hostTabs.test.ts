@@ -15,7 +15,7 @@ describe("host window tab configuration", () => {
     expect(Object.isFrozen(tabs)).toBe(true);
   });
   it("cannot replace native or image-instance tab identities", () => {
-    for (const id of ["scenes", "add-image", "dev", "image:1", "host:", "host:bad id"]) {
+    for (const id of ["scenes", "images", "dev", "image:1", "host:", "host:bad id"]) {
       expect(() => validateHostTabs([{ ...valid(), id } as GlobeAppHostTab], document.createElement("main"))).toThrow(/Host tab IDs/);
     }
   });

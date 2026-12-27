@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { WindowOverlay as SharedWindowOverlay, AdoptedElement, SectionsPanel, type PanelSection } from "@g-ai/tabs-ui/react";
 import { browserOverlayGeometry, browserOverlayLayout, createTabPresetSave } from "@g-ai/tabs-ui/browser";
+import { SAVED_WORKSPACE_STORAGE_KEY } from "@g-ai/tabs-ui/windowing";
 import type { WindowSearchEntry, WindowTabDefinition, WindowOverlayLogSize, WindowSlotId, WorkspaceSnapshotSource } from "@g-ai/tabs-ui/windowing";
 import type { SettingsRegistry, SettingsStorage } from "@g-ai/tabs-ui/settings";
 import { browserDeviceLocation, createLocationDraftStore, LOCATION_PLACE_DRAFT_KEY, type DeviceLocationFix, type LocationDraftStore, type GeodeticLocation, type LocationSearchProvider, type LocationHostDataCodec } from "@foss-earth/engine";
@@ -178,6 +179,7 @@ export interface WindowOverlayProps<TabId extends string = never> {
    * tabs until the map returns.
    */
   sphereTabs?: SphereTabs;
+  leavePhoto?: () => void;
   locationSearchProvider?: LocationSearchProvider;
   /** A device fix while GPS is on, or null when it stops. The host draws the blue dot and accuracy disc. */
   onDeviceLocation?(fix: DeviceLocationFix | null): void;
@@ -202,7 +204,7 @@ export function WindowOverlay<TabId extends string = never>({
   searchEntries = [],
   controlsSections, interfaceSections, interfaceLead, settingsSections, wasmSections, locationSearchSection,
   mapTab, basemapTab, layersTab, oceanTab, areaTab, rendererTab, cameraTab, earthTab, skyTab, timeTab, scenesTab, headsetTab, aboutTab, bugReportTab, testFeedbackTab, accountTab, browserDataTab,
-  onBugReportShow, sphereTabs, locationSearchProvider, onDeviceLocation,
+  onBugReportShow, sphereTabs, leavePhoto, locationSearchProvider, onDeviceLocation,
   enableAirportPresets = false, locationContribution, locationHostDataCodec,
   locationDraft, observeLocation, settings: suppliedSettings, storage: suppliedStorage,
   overlayApiRef, onBeforeCloseTab, onTabVisibility,
@@ -212,6 +214,14 @@ export function WindowOverlay<TabId extends string = never>({
     throw new Error("Airport presets require the flight host's Location contribution.");
   }
   const storage = useMemo(() => suppliedStorage === undefined ? browserStorage() : suppliedStorage, [suppliedStorage]);
+  // The workspace parser deduplicates across both windows after the two former tabs merge.
+  const workspaceStorage = useMemo(() => storage && ({
+    getItem(key: string) {
+      const raw = storage.getItem(key);
+      return key === SAVED_WORKSPACE_STORAGE_KEY && raw ? raw.replace(/"(?:open-image|add-image)"/g, '"images"') : raw;
+    },
+    setItem: (key: string, value: string) => storage.setItem(key, value),
+  }), [storage]);
   const settings = suppliedSettings ?? getAppSettings();
   const getSearchMetadataSnapshot = useCallback(() => settings.list().map(spec => {
     const visibility = spec.visibleWhen && settings.has(spec.visibleWhen.id)
@@ -400,7 +410,7 @@ export function WindowOverlay<TabId extends string = never>({
     onTabPickerChange={mode => { if (settings.has(TAB_PICKER_ID)) settings.set(TAB_PICKER_ID, mode); }}
     tabDefinitions={tabDefinitions}
     searchEntries={allSearchEntries}
-    storage={storage}
+    storage={workspaceStorage}
     geometry={geometry}
     logSize={logSize}
     layoutPort={layout}
@@ -435,7 +445,7 @@ export function WindowOverlay<TabId extends string = never>({
       // A surface fills its body; it has no settings footer to save.
       // The Map tab keeps Save as preset in its own menu, so the map can fill the tab.
       // Select area keeps its corners itself; a settings preset would have nothing of them to save.
-      const save = tabId === "map" || tabId === "area" || tabId === "settings" || tabId === "account" || tabId === "browser-data" || tabId === "vr" || definition?.surface ? null : <TabPresetSave settings={settings} tab={tabId} what={definition?.label ?? tabId} />;
+      const save = tabId === "map" || tabId === "images" || tabId === "area" || tabId === "settings" || tabId === "account" || tabId === "browser-data" || tabId === "vr" || definition?.surface ? null : <TabPresetSave settings={settings} tab={tabId} what={definition?.label ?? tabId} />;
       const sections = sectionTabs[tabId as SectionTabId];
       if (sections) return <SectionsPanel sections={sections} storage={storage} leading={tabId === "interface" ? interfaceLead : undefined} footer={save} />;
       const element = elementTabs[tabId as ElementTabId];
@@ -457,6 +467,6 @@ export function WindowOverlay<TabId extends string = never>({
       </>;
     }}
   />
-    {sphere.onScreen && <button type="button" className="hud-chip hud-chip-button foss-earth-sphere-return" onClick={() => sphereTabs?.leave()}>Return to map</button>}
+    {(sphere.onScreen || leavePhoto) && <button type="button" className="hud-chip hud-chip-button foss-earth-sphere-return" onClick={leavePhoto ?? (() => sphereTabs?.leave())}>Return to map</button>}
   </>;
 }

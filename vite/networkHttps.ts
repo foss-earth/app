@@ -19,6 +19,9 @@ const VALID_DAYS = 90;
 const DAY_MS = 24 * 3600 * 1000;
 /** A certificate this close to its end is replaced, so a session never outlives it. */
 const RENEW_BEFORE_MS = 7 * DAY_MS;
+const ESC = String.fromCharCode(0x1b);
+const ANSI_ESCAPE = new RegExp(`${ESC}\\[[0-9;]*[A-Za-z]`, "g");
+const ANSI_RESET = `${ESC}[0m`;
 
 /** True when a server's `host` lets other devices connect: `--host`, 0.0.0.0, :: or a network address. */
 export function reachableFromNetwork(host: string | boolean | undefined): boolean {
@@ -66,6 +69,73 @@ export function devCertificate(dir: string, names: string[], now = Date.now(), m
   return { ...read(), made: true };
 }
 
+export interface TerminalSize {
+  columns?: number;
+  rows?: number;
+}
+
+export interface TerminalDimensions {
+  columns: number;
+  rows: number;
+}
+
+function trimTrailingBlankLines(art: string): string {
+  const lines = art.split(/\r?\n/);
+  let droppedReset = false;
+  while (lines.length > 0 && lines[lines.length - 1].replace(ANSI_ESCAPE, "").length === 0) {
+    if (lines.pop()?.includes(ANSI_RESET)) droppedReset = true;
+  }
+  if (droppedReset && lines.length > 0 && !lines[lines.length - 1].endsWith(ANSI_RESET)) {
+    lines[lines.length - 1] += ANSI_RESET;
+  }
+  return lines.join("\n");
+}
+
+/** Visible character width and line count of rendered ANSI terminal art. */
+export function measureTerminalArt(art: string): TerminalDimensions {
+  const trimmed = trimTrailingBlankLines(art);
+  if (!trimmed) return { columns: 0, rows: 0 };
+  const lines = trimmed.split(/\r?\n/);
+  let columns = 0;
+  for (const line of lines) {
+    const width = [...line.replace(ANSI_ESCAPE, "")].length;
+    if (width > columns) columns = width;
+  }
+  return { columns, rows: lines.length };
+}
+
+/** Minimum terminal dimensions needed to display `art` without line wrapping or scrolling the top row off screen. */
+export function requiredTerminalForArt(art: string): TerminalDimensions {
+  const { columns, rows } = measureTerminalArt(art);
+  // Leave one row for the trailing newline / cursor below the art.
+  return { columns, rows: rows > 0 ? rows + 1 : 0 };
+}
+
+/** True when `terminal` is large enough to display `art` cleanly. */
+export function terminalFitsArt(art: string, terminal: TerminalSize | undefined): boolean {
+  if (!terminal) return true;
+  const needed = requiredTerminalForArt(art);
+  if (needed.columns === 0 && needed.rows === 0) return true;
+  if (typeof terminal.columns === "number" && Number.isFinite(terminal.columns) && terminal.columns > 0 && terminal.columns < needed.columns) {
+    return false;
+  }
+  if (typeof terminal.rows === "number" && Number.isFinite(terminal.rows) && terminal.rows > 0 && terminal.rows < needed.rows) {
+    return false;
+  }
+  return true;
+}
+
+function formatTooSmallMessage(needed: TerminalDimensions, terminal: TerminalSize): string {
+  const hasCols = typeof terminal.columns === "number" && Number.isFinite(terminal.columns) && terminal.columns > 0;
+  const hasRows = typeof terminal.rows === "number" && Number.isFinite(terminal.rows) && terminal.rows > 0;
+  const current = hasCols && hasRows
+    ? `${terminal.columns}×${terminal.rows}`
+    : hasCols
+      ? `${terminal.columns} columns wide`
+      : `${terminal.rows} rows tall`;
+  return `Skipping QR code: terminal is ${current}, needs at least ${needed.columns}×${needed.rows}. Resize the terminal and press u + enter to try again.`;
+}
+
 export interface NetworkHttpsOptions {
   /** Where the certificate is kept. Default: node_modules/.cache/foss-earth-dev-https under the project's root. */
   dir?: string;
@@ -77,19 +147,29 @@ export interface NetworkHttpsOptions {
   names?: () => string[];
   /** Test port: makes the certificate. Default: the system's openssl. */
   make?: CertificateMaker;
+  /** Test port: reports the interactive terminal size, or undefined when stdout is not a TTY. */
+  terminalSize?: () => TerminalSize | undefined;
+}
+
+function parseQrMode(env: Record<string, string | undefined>): "auto" | "on" | "off" {
+  const mode = env.FOSS_EARTH_DEV_QR?.trim() || "auto";
+  if (mode !== "auto" && mode !== "on" && mode !== "off") {
+    throw new TypeError("FOSS_EARTH_DEV_QR must be auto, on or off.");
+  }
+  return mode;
 }
 
 /** Keep generated terminal art out of captured agent/CI logs by default. */
 export function shouldPrintDevQr(env: Record<string, string | undefined>, isTTY = Boolean(process.stdout.isTTY)): boolean {
-  const mode = env.FOSS_EARTH_DEV_QR?.trim() || "auto";
-  if (!["auto", "on", "off"].includes(mode)) throw new TypeError("FOSS_EARTH_DEV_QR must be auto, on or off.");
+  const mode = parseQrMode(env);
   return mode === "on" || (mode === "auto" && isTTY && !env.CI);
 }
 
 export function networkHttps(options: NetworkHttpsOptions = {}, env: Record<string, string | undefined> = process.env): Plugin {
   const mode = env.FOSS_EARTH_DEV_HTTPS?.trim() || "auto";
   if (mode !== "auto" && mode !== "off") throw new TypeError("FOSS_EARTH_DEV_HTTPS must be auto or off.");
-  const printQr = shouldPrintDevQr(env);
+  const qrMode = parseQrMode(env);
+  const readTerminalSize = options.terminalSize ?? (() => (process.stdout.isTTY ? { columns: process.stdout.columns, rows: process.stdout.rows } : undefined));
   let isDevServer = false;
   let googleKey: string | null = null;
   let note: { level: "info" | "warn"; text: string } | null = null;
@@ -116,6 +196,24 @@ export function networkHttps(options: NetworkHttpsOptions = {}, env: Record<stri
     },
     configureServer(server) {
       const printUrls = server.printUrls.bind(server);
+      let qrPrintId = 0;
+      let cancelPending: (() => void) | null = null;
+      const waitForStartupTurn = (runId: number) => new Promise<boolean>(resolve => {
+        cancelPending?.();
+        const timer = setImmediate(() => {
+          cancelPending = null;
+          resolve(runId === qrPrintId);
+        });
+        cancelPending = () => {
+          clearImmediate(timer);
+          cancelPending = null;
+          resolve(false);
+        };
+      });
+      server.httpServer?.once("close", () => {
+        qrPrintId++;
+        cancelPending?.();
+      });
       server.printUrls = () => {
         const resolved = server.resolvedUrls;
         const invitation = (url: string) => {
@@ -136,19 +234,47 @@ export function networkHttps(options: NetworkHttpsOptions = {}, env: Record<stri
         } finally {
           server.resolvedUrls = resolved;
         }
+        const runId = ++qrPrintId;
+        cancelPending?.();
         const targets = [...new Set(invitations?.network ?? [])];
         if (!targets.length) {
           server.config.logger.info("No network address available. Connect to Wi-Fi or Ethernet to test on another device.");
+          return;
         }
-        if (!printQr) return;
-        // Runs after Vite resolves the listening address/port, including --port overrides.
+        const initialTerminal = qrMode === "off" ? undefined : readTerminalSize();
+        if (!shouldPrintDevQr(env, initialTerminal !== undefined)) return;
+        // Apple Terminal can leave font seams between Unicode half-blocks.
+        // Background-colored spaces fill the cells without relying on glyphs.
+        const small = env.TERM_PROGRAM !== "Apple_Terminal";
+        // Render now, then check live terminal size and print on the next event-loop
+        // turn so QR output always appears last, after Vite's URLs and CLI shortcuts.
+        const rendered = targets.map(url => qr.toString(url, { type: "terminal", small }));
         void (async () => {
-          for (const url of targets) {
-            // Apple Terminal can leave font seams between Unicode half-blocks.
-            // Background-colored spaces fill the cells without relying on glyphs.
-            server.config.logger.info(await qr.toString(url, { type: "terminal", small: env.TERM_PROGRAM !== "Apple_Terminal" }));
+          const arts = await Promise.all(rendered);
+          if (!(await waitForStartupTurn(runId))) return;
+          const terminal = readTerminalSize();
+          const printable: string[] = [];
+          let skippedNeeded: TerminalDimensions | null = null;
+          for (const raw of arts) {
+            const art = trimTrailingBlankLines(raw);
+            if (qrMode === "auto" && !terminalFitsArt(art, terminal)) {
+              const needed = requiredTerminalForArt(art);
+              skippedNeeded = skippedNeeded
+                ? { columns: Math.max(skippedNeeded.columns, needed.columns), rows: Math.max(skippedNeeded.rows, needed.rows) }
+                : needed;
+              continue;
+            }
+            printable.push(art);
           }
-        })().catch(error => server.config.logger.warn(`Could not print QR code: ${String(error)}`));
+          if (skippedNeeded && terminal) {
+            server.config.logger.info(formatTooSmallMessage(skippedNeeded, terminal));
+          }
+          for (const art of printable) {
+            server.config.logger.info(art);
+          }
+        })().catch(error => {
+          if (runId === qrPrintId) server.config.logger.warn(`Could not print QR code: ${String(error)}`);
+        });
       };
     },
     configResolved(resolved) {

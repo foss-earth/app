@@ -5,7 +5,7 @@ import { createImageSessionBroker, MIB } from "@foss-earth/images";
 import type { RectangleSurfaceDraw } from "@foss-earth/sphere-image/babylon";
 import type { SurfaceGeometry } from "@g-ai/tabs-ui/browser";
 import type { WindowSideSnapshot, WindowSlotId, WindowWorkspaceSnapshot } from "@g-ai/tabs-ui/windowing";
-import { OPEN_IMAGE_TAB, type ImageDocumentDescription } from "./imageDocuments";
+import { IMAGES_TAB, type ImageDocumentDescription } from "./imageDocuments";
 import { createImageSurfaceHost, IMAGE_SURFACE_KEYS, type ImageSurfaceHost } from "./imageSurfaceHost";
 import type { RectangleImageSourceLoader } from "./imageSources";
 
@@ -92,6 +92,32 @@ describe("image surface host", () => {
     expect(draw.right).toBeNull();
     expect(draw.camera).toEqual({ scale: 2, x: 0, y: 0 });
     expect(t.host.getView()).toMatchObject({ presentation: "single", sides: [{ side: "left", title: "a", status: "ready" }] });
+  });
+
+  it("holds the same pixels for map and tab across tab close, device recovery and map removal", async () => {
+    const t = current = setup();
+    const photo = t.host.registry.place(description("a"));
+    const tab = open(t.host, "a");
+    t.set({ primary: side([tab]) });
+    await flush();
+    expect(t.loads).toEqual(["a"]);
+    expect(t.host.texture(photo.id)).toBe(t.draw()?.left?.source);
+    t.set({ primary: side(["location"]) });
+    expect(t.host.registry.getSnapshot().tabs).toHaveLength(0);
+    expect(t.host.texture(photo.id)).not.toBeNull();
+    t.loseDevice();
+    expect(t.host.texture(photo.id)).toBeNull();
+    t.restoreDevice();
+    await flush();
+    expect(t.loads).toEqual(["a", "a"]);
+    expect(t.host.texture(photo.id)).not.toBeNull();
+    const next = open(t.host, "a");
+    t.set({ primary: side([next]) });
+    t.host.registry.removePlacement(photo.id);
+    expect(t.draw()?.left?.source).toBe(t.host.texture(photo.id));
+    t.set({ primary: side(["location"]) });
+    expect(t.host.texture(photo.id)).toBeNull();
+    expect(t.host.registry.getSnapshot().documents.size).toBe(0);
   });
 
   it("keeps the comparison when both windows are minimized", async () => {
@@ -261,14 +287,14 @@ describe("image surface host", () => {
     const t = current = setup({
       fetch: (async () => new Response(png(640, 360).slice(), { headers: { "content-type": "image/png" } })) as typeof fetch,
     });
-    t.set({ primary: side([OPEN_IMAGE_TAB]), focusedSide: "primary" });
+    t.set({ primary: side([IMAGES_TAB]), focusedSide: "primary" });
     expect(await t.host.openUrl("https://frames.example/output.png", "secondary")).toBe(true);
     expect(t.opened).toEqual([[expect.stringMatching(/^image:/), "secondary"]]);
   });
 
-  it("opens a new image beside the Open image tab", async () => {
+  it("opens a new image beside the Images tab", async () => {
     const t = current = setup();
-    t.set({ secondary: side([OPEN_IMAGE_TAB]) });
+    t.set({ secondary: side([IMAGES_TAB]) });
     const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], "broken.png");
     expect(await t.host.openFile(file)).toBe(false);
     expect(t.host.getView().opening.error).toContain("broken.png");

@@ -117,7 +117,8 @@ import { MIB, type ImageSessionBroker, type MediaStore } from "@foss-earth/image
 import { createRectangleSurfaceRenderer, type RectangleSurfaceDraw } from "@foss-earth/sphere-image/babylon";
 import { isSafariGestureSupported, type TerrainDecodeWorkers } from "@foss-earth/engine/browser";
 import { observeSurfaceGeometry } from "@g-ai/tabs-ui/browser";
-import type { ImageTabId } from "../imageTabs/imageDocuments";
+import { createGlobePhotos, type GlobePhotos } from "./addImage/globePhotos";
+import { IMAGES_TAB, type ImageTabId } from "../imageTabs/imageDocuments";
 import { createRectangleImageSourceLoader } from "../imageTabs/imageSources";
 import { createImageSurfaceHost, type ImageSurfaceHost } from "../imageTabs/imageSurfaceHost";
 import { textureReadiness } from "./textureReadiness";
@@ -159,7 +160,7 @@ declare global {
       /** The VR headset session: scripts/validation/headset-emulator.mjs reads it. */
       headset: HeadsetSession;
       /** Image tabs, for the browser checks of docs/proposals/shared-image-viewer-implementation.md §11. */
-      images: { host: ImageSurfaceHost; broker: ImageSessionBroker; readonly overlay: WindowOverlayHandle<"dev" | "add-image" | ImageTabId | HostTabId> | null;
+      images: { host: ImageSurfaceHost; photos: GlobePhotos; broker: ImageSessionBroker; readonly overlay: WindowOverlayHandle<"dev" | ImageTabId | HostTabId> | null;
         /** What the image surface draws this frame: its framebuffer rectangle, camera and wipe. */
         draw(): RectangleSurfaceDraw | null };
       /** Elevation decode workers and tiles decoded on the page: the perf bench reads them. Null without workers. */
@@ -228,6 +229,7 @@ export interface GlobeAppHandle extends GlobeHandle {
   sphereTabs: SphereTabs;
   /** Image tabs: their documents, surface and window contents, for the window overlay. */
   imageTabs: ImageSurfaceHost;
+  photos: GlobePhotos;
   /** The mounted scene, if any, and loading another. */
   scenes: SceneController;
   /** Existing configured key, read only when the person opens Google's panorama viewer. */
@@ -282,7 +284,7 @@ export interface GlobeAppOptions {
    * its tabs: \u2699 Settings, input method Controls, the position Location,
    * and the renderer and map chips their own tabs.
    */
-  overlayApiRef?: { current: WindowOverlayHandle<"dev" | "add-image" | ImageTabId | HostTabId> | null };
+  overlayApiRef?: { current: WindowOverlayHandle<"dev" | ImageTabId | HostTabId> | null };
 }
 
 /** Pixel offset from the projected orb centre to the top-right exit button. */
@@ -901,19 +903,20 @@ export async function createGlobeApp(
   }) : null;
   cleanup.push(() => statusHud?.destroy());
   const globePositionTitle = hudStatusEl?.title ?? "";
-  let showingSpherePosition = false;
+  let pictureTab: "panorama" | typeof IMAGES_TAB | null = null;
   const syncPositionEditing = (): void => {
-    statusHud?.setEditable(locationTabOpen && !showingSpherePosition);
+    statusHud?.setEditable(locationTabOpen && !pictureTab);
   };
-  const showPositionContext = (inside: boolean): void => {
-    if (inside === showingSpherePosition) return;
-    showingSpherePosition = inside;
+  const showPositionContext = (tab: typeof pictureTab): void => {
+    if (tab === pictureTab) return;
+    pictureTab = tab;
     syncPositionEditing();
     if (!hudStatusEl) return;
-    hudStatusEl.setAttribute("aria-label", inside ? "Picture position and view" : "Position readout");
-    hudStatusEl.title = inside
-      ? "The picture's latitude, longitude and capture height, current heading, pitch and vertical field of view. Click to show the panorama tab."
-      : globePositionTitle;
+    hudStatusEl.setAttribute("aria-label", tab ? "Picture position and view" : "Position readout");
+    hudStatusEl.title = tab === IMAGES_TAB
+      ? "The photo's location, heading, pitch and projection angle. Click to show Images."
+      : tab ? "The picture's latitude, longitude and capture height, current heading, pitch and vertical field of view. Click to show the panorama tab."
+        : globePositionTitle;
   };
   // The readout's altitude is the camera's own, not the height of what it looks at.
   const cameraAltitude = (): CameraAltitude | null => {
@@ -972,7 +975,7 @@ export async function createGlobeApp(
   const onRendererPillClick = (): void => toggleTab("renderer");
   cleanup.push(() => inputModeHud?.destroy());
   const onStatusClick = (): void => {
-    if (showingSpherePosition) options.overlayApiRef?.current?.openOrSelectTab("panorama");
+    if (pictureTab) options.overlayApiRef?.current?.openOrSelectTab(pictureTab);
     else toggleTab("location");
   };
   const onBugReportClick = (): void => toggleTab("bug-report");
@@ -1087,7 +1090,9 @@ export async function createGlobeApp(
 
   // Assigned when the scene host is built, which is after this handler is registered.
   let sphereViewer: Pick<SettledPublishedImageViewer, "status" | "face"> | null = null;
+  let photoLayer: GlobePhotos | undefined;
   const resetNorth = (): void => {
+    if (photoLayer?.active()) return;
     const viewer = sphereViewer;
     const phase = viewer?.status().phase;
     // The sphere lease owns the camera, so a globe heading change is invisible there.
@@ -1381,7 +1386,10 @@ export async function createGlobeApp(
     cleanup.push(() => setLazyFeatureLog(null));
   }
   cleanup.push(() => dev.dispose());
-  const timePanel = createDateTimePanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now, settings, getPlace: skyPlace });
+  const timePanel = createDateTimePanel({
+    document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now,
+    settings, getPlace: skyPlace, sky: browser.composition.sky,
+  });
   cleanup.push(() => timePanel.destroy());
   // Scenes: one mounted at a time; `?scene=<id>` loads one the app offers, else the host's initial scene.
   const appBaseUrl = new URL(import.meta.env.BASE_URL ?? "/", window.location.href).href;
@@ -1389,6 +1397,12 @@ export async function createGlobeApp(
   const sphereTest = params.get("panoramaTest") === "1";
   const requestedScene = params.get("scene") ?? options.initialScene;
   const sceneHost = createEarthSceneHost({
+    mapImages: {
+      active: () => photoLayer?.active() ?? false,
+      pick: (x, y, panorama) => photoLayer?.pick(x, y, panorama) ?? null,
+      hover: id => photoLayer?.hover(id),
+      enter(id) { photoLayer?.enter(id); },
+    },
     browser, settings, canvas, ui, readinessPolicy: browserPolicy.readinessPolicy,
     examples: options.scenes ?? SCENE_EXAMPLES,
     baseUrl: appBaseUrl,
@@ -1584,6 +1598,9 @@ export async function createGlobeApp(
   const rectangleRenderer = createRectangleSurfaceRenderer(runtime.scene, { requestRender: () => runtime.requestRender(),
     onError: text => { gameLog.print({ text: `Images: ${text}`, tone: "error" }); } });
   cleanup.push(() => rectangleRenderer.dispose());
+  // The map image draws in the world viewport, before any inspection or comparison surface.
+  const photoSurface = rectangleRenderer.addSurface(() => photoLayer?.draw() ?? null);
+  cleanup.push(() => photoSurface.dispose());
   // The last surface read, for the test hook.
   let readSurface: (() => RectangleSurfaceDraw | null) | null = null;
   const imageTabs = createImageSurfaceHost({
@@ -1606,6 +1623,22 @@ export async function createGlobeApp(
     discovery: { broker: browser.broker, limits: imageLimits, fetch: window.fetch.bind(window), maxTextureSide, baseUrl: appBaseUrl },
   });
   cleanup.push(() => imageTabs.dispose());
+  const photos = createGlobePhotos({
+    canvas, runtime, images: imageTabs, renderer: sceneHost.renderer,
+    navigation: sceneHost.navigation, input: sceneHost.input, viewerSettings: sceneHost.viewerSettings,
+    onMap: () => !browser.immersive.presenting && sceneHost.viewer.status().phase === "overview",
+    reveal() {
+      const overlay = options.overlayApiRef?.current;
+      const workspace = overlay?.workspace.getSnapshot();
+      if (!overlay || !workspace?.compact) return;
+      for (const side of ["primary", "secondary"] as const) {
+        if (workspace[side].activeTab === IMAGES_TAB) overlay.setSlotCollapsed(side, true);
+      }
+    },
+    now: browser.clock.nowMs, requestRender: runtime.requestRender,
+  });
+  photoLayer = photos;
+  cleanup.push(() => { photoLayer = undefined; photos.dispose(); });
   // While a sphere is entered, its credit takes the map's place at the bar's right end.
   const sceneHud = mapSourceSlot ? createSceneHud({ controller: scenes, container: mapSourceSlot, mapSource: mapSourceHud?.element, createExternalLinkIcon }) : null;
   cleanup.push(() => sceneHud?.destroy());
@@ -1622,7 +1655,7 @@ export async function createGlobeApp(
       publishedVersion,
       headset: sceneHost.headset,
       // Image tabs, their window workspace and the shared pools they charge.
-      images: { host: imageTabs, broker: browser.broker, get overlay() { return options.overlayApiRef?.current ?? null; },
+      images: { host: imageTabs, photos, broker: browser.broker, get overlay() { return options.overlayApiRef?.current ?? null; },
         draw: () => readSurface?.() ?? null },
       terrainDecode: () => browser.bindings.terrainDecodeStats(),
       wasmCores: () => earthWasmCores(browser.runtime) ?? [],
@@ -1696,17 +1729,20 @@ export async function createGlobeApp(
     const state = runtime.getViewState();
     mapSourceHud?.update(runtime.status);
     const sceneStatus = scenes.state().status;
-    const capture = sceneStatus?.active && sceneStatus.view
+    const photo = photos.getSnapshot().active?.placement;
+    const capture = photo ? { ...photo, heightMeters: photo.heightReference === "ellipsoid" ? photo.heightMeters : null }
+      : sceneStatus?.active && sceneStatus.view
       ? sceneStatus.entries.find(entry => entry.id === sceneStatus.active)?.capture
       : null;
-    showPositionContext(Boolean(capture));
-    if (capture && sceneStatus?.view) {
+    const pictureView = photo ? { headingDeg: photo.headingDeg, pitchDeg: photo.pitchDeg, verticalFovDeg: photo.fovDeg } : sceneStatus?.view;
+    showPositionContext(photo ? IMAGES_TAB : capture ? "panorama" : null);
+    if (capture && pictureView) {
       // Capture coordinates stay fixed while the viewer's geographic look changes.
       // Marker placement is only a displayed orb position, not a capture height.
       statusHud?.update({
         latDeg: capture.latitudeDeg,
         lonDeg: capture.longitudeDeg,
-        ...sceneStatus.view,
+        ...pictureView,
       }, {
         altitudeMeters: capture.heightMeters,
         groundHeightMeters: capture.heightMeters !== null && statusHud.needsGroundHeight()
@@ -1714,7 +1750,7 @@ export async function createGlobeApp(
         heightDatum: "ellipsoid",
         groundHeightDatum: surfaceHeightDatum(runtime.status.mode),
       });
-      northButton?.update(sceneStatus.view.headingDeg);
+      northButton?.update(pictureView.headingDeg);
     } else if (state) {
       statusHud?.update(state, cameraAltitude());
       northButton?.update(state.headingDeg);
@@ -1837,7 +1873,7 @@ export async function createGlobeApp(
     headsetTab: headsetPanel.element,
     headset: sceneHost.headset,
     sphereTabs,
-    imageTabs,
+    imageTabs, photos,
     scenes,
     hostTabs,
     googleMapsApiKey() {

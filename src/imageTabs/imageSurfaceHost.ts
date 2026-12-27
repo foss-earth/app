@@ -19,7 +19,7 @@ import { attachLookInput, createWheelGestureRouter, type LookInputBinding } from
 import type { SurfaceGeometry, SurfaceGeometryPort } from "@g-ai/tabs-ui/browser";
 import type { WindowSlotId, WorkspaceSnapshotSource } from "@g-ai/tabs-ui/windowing";
 import { discoverFileImage, discoverUrlImage, type ImageDiscovery, type ImageDiscoveryPorts } from "./imageDiscovery";
-import { createImageDocumentRegistry, OPEN_IMAGE_TAB, type ImageDocument, type ImageDocumentRegistry } from "./imageDocuments";
+import { createImageDocumentRegistry, IMAGES_TAB, type ImageDocument, type ImageDocumentDescription, type ImageDocumentRegistry } from "./imageDocuments";
 import { imageParticipation, openImageTabs, type ImageParticipation } from "./imageParticipation";
 import type { RectangleImageSource, RectangleImageSourceLoader } from "./imageSources";
 
@@ -106,11 +106,16 @@ export interface ImageSurfaceHost {
   /** The workspace whose selected image tabs the surface shows. Returns the unbind. */
   bindWorkspace(overlay: ImageWorkspacePort): () => void;
   /**
-   * Opens a tab for the image. Without a slot, the tab is beside the Open image
+   * Opens a tab for the image. Without a slot, the tab is beside the Images
    * tab; with one, it opens on that side. False leaves the reason in the view.
    */
   openUrl(input: string, slot?: WindowSlotId): Promise<boolean>;
   openFile(file: Blob & { readonly name: string }): Promise<boolean>;
+  /** Inspect a file or URL before choosing a location. No tab or GPU allocation yet. */
+  inspect(source: string | File): Promise<ImageDocumentDescription | null>;
+  openDocument(description: ImageDocumentDescription): void;
+  texture(documentId: string): RectangleSurfaceTexture | null;
+  error(documentId: string): string | null;
   /** The same document in a new tab on the other side. */
   duplicate(tabId: string): void;
   fit(): void;
@@ -215,6 +220,7 @@ export function createImageSurfaceHost(ports: ImageSurfaceHostPorts): ImageSurfa
   }
   function syncResources(): void {
     const wanted = new Set(rectanglePresentedDocuments(state.presentation).map(slot => slot.documentId));
+    for (const id of registry.getSnapshot().placed) wanted.add(id);
     for (const [id, entry] of [...held]) {
       // The device or the session ended its operation: load it again.
       if (!wanted.has(id) || entry.hold && !entry.hold.resource.isCurrent()) drop(id);
@@ -231,8 +237,8 @@ export function createImageSurfaceHost(ports: ImageSurfaceHostPorts): ImageSurfa
     syncQueued = true;
     queueMicrotask(() => { syncQueued = false; if (!disposed) { syncResources(); changed(); } });
   };
-  const textureOf = (slot: RectangleSlotDocument): RectangleSurfaceTexture | null => {
-    const hold = held.get(slot.documentId)?.hold;
+  const texture = (id: string): RectangleSurfaceTexture | null => {
+    const hold = held.get(id)?.hold;
     if (!hold) return null;
     if (hold.resource.isCurrent()) return hold.resource.texture;
     queueSync();
@@ -301,7 +307,7 @@ export function createImageSurfaceHost(ports: ImageSurfaceHostPorts): ImageSurfa
       wipe: state.wipe, sampling, background: BACKGROUND };
     const presentation = state.presentation;
     if ((presentation.kind === "single" || presentation.kind === "pair") && state.extent && state.camera) {
-      const side = (slot: RectangleSlotDocument) => ({ source: textureOf(slot) });
+      const side = (slot: RectangleSlotDocument) => ({ source: texture(slot.documentId) });
       return { ...base, extent: state.extent, camera: state.camera,
         left: presentation.kind === "pair" ? side(presentation.left) : presentation.side === "left" ? side(presentation.document) : null,
         right: presentation.kind === "pair" ? side(presentation.right) : presentation.side === "right" ? side(presentation.document) : null };
@@ -367,21 +373,30 @@ export function createImageSurfaceHost(ports: ImageSurfaceHostPorts): ImageSurfa
   function openingSlot(): WindowSlotId {
     const snapshot = workspace?.workspace.getSnapshot();
     if (!snapshot) return "primary";
-    if (snapshot.secondary.tabs.includes(OPEN_IMAGE_TAB)) return "secondary";
-    if (snapshot.primary.tabs.includes(OPEN_IMAGE_TAB)) return "primary";
+    if (snapshot.secondary.tabs.includes(IMAGES_TAB)) return "secondary";
+    if (snapshot.primary.tabs.includes(IMAGES_TAB)) return "primary";
     return snapshot.focusedSide ?? "primary";
   }
-  async function open(discover: () => Promise<ImageDiscovery>, slot?: WindowSlotId): Promise<boolean> {
+  async function inspect(discover: () => Promise<ImageDiscovery>): Promise<ImageDocumentDescription | null> {
     opening += 1; openingError = null; changed();
     let result: ImageDiscovery;
     try { result = await discover(); }
     catch (error) { result = { ok: false, reason: message(error) }; }
     finally { opening -= 1; }
-    if (disposed) return false;
-    if (!result.ok) { openingError = result.reason; changed(); return false; }
-    const tab = registry.open(result.description);
-    workspace?.openTabInSlot(tab.tabId, slot ?? openingSlot());
+    if (disposed) return null;
+    if (!result.ok) openingError = result.reason;
     changed();
+    return result.ok ? result.description : null;
+  }
+  function openDocument(description: ImageDocumentDescription, slot?: WindowSlotId): void {
+    if (disposed) return;
+    const tab = registry.open(description);
+    workspace?.openTabInSlot(tab.tabId, slot ?? openingSlot());
+  }
+  async function open(discover: () => Promise<ImageDiscovery>, slot?: WindowSlotId): Promise<boolean> {
+    const description = await inspect(discover);
+    if (!description) return false;
+    openDocument(description, slot);
     return true;
   }
 
@@ -455,6 +470,9 @@ export function createImageSurfaceHost(ports: ImageSurfaceHostPorts): ImageSurfa
         recompute();
       };
     },
+    texture, error: id => held.get(id)?.error ?? null,
+    inspect: source => inspect(() => typeof source === "string" ? discoverUrlImage(source, ports.discovery) : discoverFileImage(source, ports.discovery)),
+    openDocument,
     openUrl: (input, slot) => open(() => discoverUrlImage(input, ports.discovery), slot),
     openFile: file => open(() => discoverFileImage(file, ports.discovery)),
     duplicate(tabId) {

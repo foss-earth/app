@@ -3,7 +3,17 @@ import type { NetworkInterfaceInfo } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { certificateNames, devCertificate, networkHttps, reachableFromNetwork, shouldPrintDevQr, type CertificateMaker } from "./networkHttps";
+import {
+  certificateNames,
+  devCertificate,
+  measureTerminalArt,
+  networkHttps,
+  reachableFromNetwork,
+  requiredTerminalForArt,
+  shouldPrintDevQr,
+  terminalFitsArt,
+  type CertificateMaker,
+} from "./networkHttps";
 
 const folders: string[] = [];
 afterEach(() => {
@@ -210,5 +220,99 @@ describe("network https", () => {
     expect(printed).toHaveBeenCalledExactlyOnceWith({
       local: ["https://localhost:3600/app/?scene=retained&gkey=test%2B%2F%26%3D%3F"], network: [],
     });
+  });
+
+  it("measures rendered QR art accurately and checks both terminal width and height", async () => {
+    const qr = createRequire(import.meta.url)("qrcode") as { toString(text: string, options: object): Promise<string> };
+    const url = "https://192.168.1.20:3600/app/";
+    const smallArt = await qr.toString(url, { type: "terminal", small: true });
+    const bigArt = await qr.toString(url, { type: "terminal", small: false });
+
+    const smallSize = measureTerminalArt(smallArt);
+    const smallNeeded = requiredTerminalForArt(smallArt);
+    expect(smallSize.columns).toBeGreaterThan(20);
+    expect(smallSize.rows).toBeGreaterThan(10);
+    expect(smallNeeded).toEqual({ columns: smallSize.columns, rows: smallSize.rows + 1 });
+
+    expect(terminalFitsArt(smallArt, smallNeeded)).toBe(true);
+    expect(terminalFitsArt(smallArt, { columns: smallNeeded.columns - 1, rows: smallNeeded.rows })).toBe(false);
+    expect(terminalFitsArt(smallArt, { columns: smallNeeded.columns, rows: smallNeeded.rows - 1 })).toBe(false);
+    expect(terminalFitsArt(smallArt, undefined)).toBe(true);
+
+    const bigNeeded = requiredTerminalForArt(bigArt);
+    expect(bigNeeded.columns).toBeGreaterThan(smallNeeded.columns);
+    expect(bigNeeded.rows).toBeGreaterThan(smallNeeded.rows);
+    expect(terminalFitsArt(bigArt, { columns: 80, rows: 24 })).toBe(false);
+    expect(terminalFitsArt(bigArt, { columns: bigNeeded.columns, rows: bigNeeded.rows })).toBe(true);
+  });
+
+  it("skips the QR code when the terminal is too small and prints it after resizing", async () => {
+    let terminal = { columns: 30, rows: 12 };
+    const plugin = networkHttps({ terminalSize: () => terminal }, {});
+    const info = vi.fn();
+    const server = {
+      printUrls: vi.fn(),
+      resolvedUrls: { local: [], network: ["https://192.168.1.20:3600/app/"] },
+      config: { logger: { info, warn: vi.fn() } },
+    };
+    (plugin.configureServer as (server: object) => void)(server);
+
+    server.printUrls();
+    await vi.waitFor(() => expect(info).toHaveBeenCalledOnce());
+    const skipped = info.mock.calls[0][0] as string;
+    expect(skipped).toContain("Skipping QR code");
+    expect(skipped).toContain("30×12");
+    expect(skipped).toContain("u + enter");
+    expect(skipped).not.toMatch(/[▀▄█]/);
+
+    terminal = { columns: 80, rows: 30 };
+    server.printUrls();
+    await vi.waitFor(() => expect(info).toHaveBeenCalledTimes(2));
+    expect(info.mock.calls[1][0]).toContain("▄");
+  });
+
+  it("prints the QR code and skip notice last, after Vite CLI shortcuts", async () => {
+    for (const [terminal, expectedPattern] of [
+      [{ columns: 80, rows: 30 }, /[▀▄█]/],
+      [{ columns: 20, rows: 10 }, /Skipping QR code/],
+    ] as const) {
+      const order: string[] = [];
+      const plugin = networkHttps({ terminalSize: () => terminal }, {});
+      const server = {
+        printUrls: () => { order.push("urls"); },
+        resolvedUrls: { local: [], network: ["https://192.168.1.20:3600/app/"] },
+        config: {
+          logger: {
+            info: (message: string) => { order.push(message); },
+            warn: vi.fn(),
+          },
+        },
+      };
+      (plugin.configureServer as (server: object) => void)(server);
+
+      server.printUrls();
+      // Mirrors Vite CLI calling server.bindCLIShortcuts({ print: true }) right after printUrls().
+      server.config.logger.info("press h + enter to show help");
+      await Promise.resolve();
+      server.config.logger.info("microtask startup note");
+
+      await vi.waitFor(() => expect(order).toHaveLength(4));
+      expect(order.slice(0, 3)).toEqual(["urls", "press h + enter to show help", "microtask startup note"]);
+      expect(order[3]).toMatch(expectedPattern);
+    }
+  });
+
+  it("allows FOSS_EARTH_DEV_QR=on to force QR output even in a small terminal", async () => {
+    const plugin = networkHttps({ terminalSize: () => ({ columns: 20, rows: 10 }) }, { FOSS_EARTH_DEV_QR: "on" });
+    const info = vi.fn();
+    const server = {
+      printUrls: vi.fn(),
+      resolvedUrls: { local: [], network: ["https://192.168.1.20:3600/app/"] },
+      config: { logger: { info, warn: vi.fn() } },
+    };
+    (plugin.configureServer as (server: object) => void)(server);
+    server.printUrls();
+    await vi.waitFor(() => expect(info).toHaveBeenCalledOnce());
+    expect(info.mock.calls[0][0]).toContain("▄");
   });
 });

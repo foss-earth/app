@@ -26,7 +26,7 @@ import { createPreviewSheetsExtensionHook } from "@foss-earth/preview-sheets/sce
 import { type TiledCubeRepresentationRecord } from "@foss-earth/sphere-tiled-cubemap";
 import {
   createBrowserSceneHistory, createSceneController, createSavedImagesSection, loadScene,
-  type SceneExample, type SceneFailure,
+  type SceneExample, type SceneFailure, type SceneControllerOptions,
 } from "@foss-earth/scenes/browser";
 import { createScenesPanel, createSceneHotspots } from "@foss-earth/scenes/panel";
 import { NAVIGATION_PRESENTATION_LAYER } from "@foss-earth/engine/babylon";
@@ -66,6 +66,7 @@ export interface EarthSceneHostOptions {
   baseUrl: string;
   readinessPolicy: ReadinessPolicy;
   openSettings(): void;
+  mapImages?: SceneControllerOptions["mapImages"];
   /** Filename prefix for a pose export. Defaults to `foss-earth-poses`. */
   poseExportPrefix?: string;
   /** Filename prefix for a layer export. Defaults to `foss-earth-layers`. */
@@ -315,7 +316,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
     const history = createBrowserSceneHistory(window), sessionId = randomId();
     let resumedGlobe = false;
     let startupLoad = Boolean(options.startupScene);
-    const controller = createSceneController({ examples: options.examples, baseUrl: options.baseUrl, canvas,
+    const controller = createSceneController({ examples: options.examples, baseUrl: options.baseUrl, canvas, mapImages: options.mapImages,
       dragThresholdPx: () => settings.get<number>("input.mouse.dragThreshold"),
       async load(url, callbacks) {
         failure = callbacks.onFailure;
@@ -571,7 +572,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
     });
     cleanup.push(offSettings);
     cleanup.push(() => viewSession.dispose());
-    return { controller, panel, tabs, viewer, renderer, headset, media: saved, isCurrent: () => !disposed,
+    return { controller, panel, tabs, viewer, renderer, headset, navigation, input: input.input, viewerSettings, media: saved, isCurrent: () => !disposed,
       async whenSettled() {
         const results = await Promise.allSettled([controller.whenSettled(), viewer.whenSettled(), resources.whenSettled(), sceneWorld.whenSettled(), saved.settled()]);
         const failures = [...retirementErrors, ...results.flatMap(result => result.status === "rejected" ? [result.reason] : [])];

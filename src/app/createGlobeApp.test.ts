@@ -321,6 +321,7 @@ beforeEach(() => {
   };
   mockState.createEarthBrowserRuntime.mockResolvedValue({
     runtime,
+    composition: { sky: { setTimePreview: vi.fn(), getPresentedUtcMs: () => null } },
     clock: { nowMs: () => performance.now() },
     native: { canvasDevice: {} },
     broker: { pools: { subscribeAvailable: () => () => {} } },

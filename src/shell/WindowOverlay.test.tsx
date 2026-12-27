@@ -171,6 +171,28 @@ it.each([390, 1280])("remembers window sizes through map/photo transitions and r
 });
 
 
+it("restores the old image tabs as a single Images tab across both windows", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const side = (id: string) => ({ tabs: [id], activeTab: id, collapsed: false, width: 340, height: 280 });
+  const values = new Map([[SAVED_WORKSPACE_STORAGE_KEY, JSON.stringify({ primary: side("open-image"), secondary: side("add-image") })]]);
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  const overlayApiRef: { current: WindowOverlayHandle<"images"> | null } = { current: null };
+  try {
+    await act(async () => root.render(<WindowOverlay<"images"> getViewState={() => null} setViewState={() => {}} storage={storage}
+      additionalTabs={[{ id: "images", label: "Images" }]} renderAdditionalTab={() => <div>Flat photograph</div>}
+      locationSearchProvider={async () => []} overlayApiRef={overlayApiRef} />));
+    const workspace = overlayApiRef.current!.workspace.getSnapshot();
+    expect([...workspace.primary.tabs, ...workspace.secondary.tabs]).toEqual(["images"]);
+    expect(host.textContent).toContain("Flat photograph");
+    expect(host.querySelector(".foss-earth-tab-preset-host")).toBeNull();
+    expect(values.get(SAVED_WORKSPACE_STORAGE_KEY)).not.toMatch(/open-image|add-image/);
+  } finally {
+    await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();
+  }
+});
+
 it("keeps a saved WASM tab in place under the Component execution name", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const values = new Map([[SAVED_WORKSPACE_STORAGE_KEY, JSON.stringify({

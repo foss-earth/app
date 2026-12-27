@@ -57,6 +57,7 @@ export { attachParameterReset, attachResetButton, createResetButton, resetAnchor
 export { createHelpTooltip, closeHelpTooltipWithin, type HelpTooltipHandle, type HelpTooltipOptions } from "../app/shellCompatibility";
 export { createParameterList, createSettingsTransfer, type ParameterListHandle, type SettingsTransferHandle } from "../app/shellCompatibility";
 export { createTrack, detailColour, type TrackFrame, type TrackHandle, type TrackOptions, type TrackRamp, type TrackThumb } from "../app/shellCompatibility";
+export { createCommandedDial, type CommandedDialFrame, type CommandedDialHandle, type DialOptions } from "@foss-earth/sky/panels";
 export { createMapCacheSection, type MapCacheSectionHandle } from "@foss-earth/engine/panels";
 export { createSavedImagesSection, type SavedImagesSectionHandle } from "@foss-earth/scenes/browser";
 export { createSavedSettingsSection, type SavedSettingsSectionHandle } from "../app/shellCompatibility";

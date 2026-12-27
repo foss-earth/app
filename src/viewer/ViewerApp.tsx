@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WindowOverlay, type WindowOverlayHandle } from "@g-ai/tabs-ui/react";
 import { browserOverlayGeometry, browserOverlayLayout } from "@g-ai/tabs-ui/browser";
-import { imageTabDefinitions, isImageInstanceTab, OPEN_IMAGE_TAB, type ImageTabId } from "../imageTabs/imageDocuments";
+import { imageTabDefinitions, isImageInstanceTab, IMAGES_TAB, type ImageTabId } from "../imageTabs/imageDocuments";
 import { ImageSurfaceBody } from "../imageTabs/ImageTabs";
 import type { ImageSurfaceHost } from "../imageTabs/imageSurfaceHost";
 import { useImageDocuments } from "../imageTabs/useImageTabs";
@@ -31,7 +31,7 @@ export function ViewerApp({ host }: { host: ImageSurfaceHost }) {
   const [sourceError, setSourceError] = useState<string | null>(null);
   const tabs = useMemo(() => [
     { id: "experiment" as const, label: "Experiment" },
-    ...imageTabDefinitions(documents).filter(tab => tab.id !== OPEN_IMAGE_TAB),
+    ...imageTabDefinitions(documents).filter(tab => tab.id !== IMAGES_TAB),
   ], [documents]);
 
   // The overlay's handle is set in its own layout effect, which runs before this one.

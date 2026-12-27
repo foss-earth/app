@@ -33,16 +33,16 @@ function urlTitle(url: URL): string {
 
 async function describe(bytes: Uint8Array, name: string, maxTextureSide: number,
   identity: (revision: string) => Pick<ImageDocumentDescription, "assetKey" | "source">): Promise<ImageDiscovery> {
-  const facts = await readEncodedImageFacts(bytes);
+  const facts = await readEncodedImageFacts(bytes, { includeLocation: true, applyOrientation: true });
   if (!facts) return { ok: false, reason: `${name} is not a JPEG or PNG image this viewer can read.` };
   const problem = staticOpaqueSrgbProblem(facts);
   if (problem) return { ok: false, reason: `${name} cannot be shown as it is stored. ${problem}` };
-  const { width, height, kind } = facts.header;
+  const { width, height, kind, location } = facts.header;
   if (width > maxTextureSide || height > maxTextureSide) {
     return { ok: false, reason: `${name} is ${width} × ${height} pixels, and this device's textures are at most ${maxTextureSide} pixels on a side. Images are shown at their own size, never reduced.` };
   }
   const revision = `${width}x${height}:${bytes.byteLength}`;
-  return { ok: true, description: { ...identity(revision), revision, title: name, width, height, mimeType: kind, encodedBytes: bytes.byteLength } };
+  return { ok: true, description: { ...identity(revision), revision, title: name, width, height, mimeType: kind, ...(location ? { location } : {}), encodedBytes: bytes.byteLength } };
 }
 
 /** An http or https address, absolute or relative to the page. */

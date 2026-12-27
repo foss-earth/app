@@ -61,7 +61,7 @@ export function createRectangleImageSourceLoader(ports: RectangleImageSourcePort
         { colorSpaceConversion: "none", premultiplyAlpha: "none", imageOrientation: "from-image" });
     } finally { grant.reservation.release(); }
   };
-  const files = createImageFileService({ broker, limits: ports.limits, priority: () => 10, fetch: window.fetch.bind(window), decode, cache: null });
+  const files = createImageFileService({ broker, limits: ports.limits, priority: () => 10, fetch: window.fetch.bind(window), decode, applyOrientation: true, cache: null });
   return async (document, scope, request) => {
     const record = rectangleImageRecord(document), source = document.source;
     const loaded = await loadRectangleImage(record, {

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { SceneDocument } from "@foss-earth/scenes";
 import type { GlobeAppHandle } from "../createGlobeApp";
 import { googlePanoramaEmbedUrl, parseGooglePanoramaSource } from "./googleSource";
+import { FlatImages } from "./FlatImages";
 import "./add-image.css";
 
 const JSON_LIMIT = 2 * 1024 * 1024;
@@ -29,11 +30,9 @@ function downloadScene(scene: SceneDocument): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export const ADD_IMAGE_TAB = "add-image";
-
 /** Provider viewing and prepared originals use distinct paths, in one ordinary window tab. */
-export function AddImageTab({ app }: { app: GlobeAppHandle }) {
-  const [mode, setMode] = useState<"google" | "prepared">("google");
+export function ImagesTab({ app }: { app: GlobeAppHandle }) {
+  const [mode, setMode] = useState<"flat" | "google" | "prepared">("flat");
   const [address, setAddress] = useState("");
   const [viewer, setViewer] = useState<{ url: string; sourceUrl: string } | null>(null);
   const [googleError, setGoogleError] = useState("");
@@ -117,10 +116,12 @@ export function AddImageTab({ app }: { app: GlobeAppHandle }) {
 
   return <div className="foss-earth-add-image">
     <div className="foss-earth-add-image__choices" role="group" aria-label="Image source">
+      <button type="button" className="foss-earth-choice" aria-pressed={mode === "flat"} onClick={() => setMode("flat")}>Flat image</button>
       <button type="button" className="foss-earth-choice" aria-pressed={mode === "google"} onClick={() => setMode("google")}>Google 360°</button>
       <button type="button" className="foss-earth-choice" aria-pressed={mode === "prepared"} onClick={() => setMode("prepared")}>Prepared panorama</button>
     </div>
-    {mode === "google" ? <>
+    <div hidden={mode !== "flat"}><FlatImages app={app} /></div>
+    {mode === "flat" ? null : mode === "google" ? <>
       <form className="foss-earth-add-image__form" onSubmit={openGoogle}>
         <label>Maps / Earth 360° <input value={address} onChange={event => setAddress(event.target.value)} placeholder="Panorama link, ID or Google embed URL" autoComplete="off" spellCheck={false} required /></label>
         <div className="foss-earth-add-image__row"><button type="submit" className="foss-earth-choice">View</button><details className="foss-earth-add-image__help"><summary aria-label="Explain Google panorama viewing">?</summary><p>Paste the expanded Street View link or Google's Share → Embed URL. Panorama IDs use the Google Maps key already configured in Map. This tab keeps Google's viewer and credits. It does not download provider imagery.</p></details></div>

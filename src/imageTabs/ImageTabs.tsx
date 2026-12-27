@@ -1,46 +1,12 @@
 /**
- * The image tabs' window contents: the Open image tab, and the one image
+ * The image tabs' window contents: the one image
  * surface a single image tab or two joined ones show
  * (docs/proposals/shared-image-viewer-implementation.md §4–§8).
  */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { IMAGE_SURFACE_KEYS, type ImageSideView, type ImageSurfaceHost, type ImageSurfaceView } from "./imageSurfaceHost";
 import { useImageView } from "./useImageTabs";
 import "./imageTabs.css";
-
-export function OpenImageTab({ host }: { host: ImageSurfaceHost }) {
-  const view = useImageView(host);
-  const [address, setAddress] = useState("");
-  const file = useRef<HTMLInputElement | null>(null);
-  const busy = view.opening.busy;
-  return <div className="foss-earth-image-open">
-    <p className="foss-earth-image-open__lead">
-      Opens a JPEG or PNG image at its own size in a tab of this window. With an image selected in each window, the two are compared.
-    </p>
-    <div className="foss-earth-image-open__row">
-      <button type="button" className="foss-earth-image-button" disabled={busy} onClick={() => file.current?.click()}>Choose file…</button>
-      <input ref={file} type="file" accept="image/jpeg,image/png" hidden onChange={event => {
-        const chosen = event.currentTarget.files?.[0];
-        event.currentTarget.value = "";
-        if (chosen) void host.openFile(chosen);
-      }} />
-    </div>
-    <form className="foss-earth-image-open__row" onSubmit={event => {
-      event.preventDefault();
-      void host.openUrl(address).then(opened => { if (opened) setAddress(""); });
-    }}>
-      <input className="foss-earth-image-open__address" type="text" inputMode="url" spellCheck={false} autoComplete="off"
-        placeholder="https://example.org/photo.jpg" aria-label="Image address" value={address}
-        onChange={event => setAddress(event.currentTarget.value)} />
-      <button type="submit" className="foss-earth-image-button" disabled={busy || !address.trim()}>Open</button>
-    </form>
-    {busy ? <p role="status" className="foss-earth-image-open__status">Reading the image…</p> : null}
-    {view.opening.error ? <p role="alert" className="foss-earth-image-open__error">{view.opening.error}</p> : null}
-    <p className="foss-earth-image-open__note">
-      Only static, opaque sRGB images are shown, pixel for pixel and never reduced. A file chosen here stays for this visit; after a reload, choose it again.
-    </p>
-  </div>;
-}
 
 const STATUS_TEXT: Record<ImageSideView["status"], string> = {
   loading: "Loading…", ready: "", failed: "Could not be shown", waiting: "Waiting for the graphics device…", unshown: "Not shown",

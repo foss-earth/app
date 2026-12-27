@@ -25,3 +25,15 @@
 .foss-earth-add-image__viewer { display: grid; gap: 5px; }
 .foss-earth-add-image__viewer iframe { display: block; width: 100%; min-height: 280px; aspect-ratio: 4/3; border: 0; border-radius: 7px; background: #000; }
 .foss-earth-add-image__viewer a { font-size: calc(11px * var(--ui-font-scale, 1)); }
+
+.foss-earth-photo-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 7px; }
+.foss-earth-photo-fields label { display: grid; gap: 3px; flex: 0 1 16ch; }
+.foss-earth-photo-fields label:has(select) { flex-basis: 19ch; }
+.foss-earth-photo-fields--angles label { flex-basis: 10ch; }
+.foss-earth-add-image .foss-earth-photo-fields input { width: 100%; }
+.foss-earth-photo-fields select { min-width: 0; border: 1px solid var(--ui-border, #64748b77); background: var(--ui-input-bg, #94a3b812); color: inherit; border-radius: 5px; font: inherit; padding: calc(5px * var(--ui-padding-scale, 1)); }
+.foss-earth-add-image .foss-earth-photo-primary { background: var(--globe-accent, #0284c7); color: var(--ui-accent-contrast, white); }
+.foss-earth-photo-item { border-top: 1px solid var(--ui-border, #64748b55); padding-top: 6px; }
+.foss-earth-photo-show { display: flex; align-items: baseline; text-align: left; width: 100%; flex-wrap: wrap; gap: 2px 9px; background: transparent; border: 0; font: inherit; color: inherit; padding: 3px 0 6px; cursor: pointer; }
+.foss-earth-photo-show:hover strong, .foss-earth-photo-show:focus-visible strong { text-decoration: underline; }
+.foss-earth-photo-name { overflow-wrap: anywhere; min-width: 0; }

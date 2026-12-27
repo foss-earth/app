@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WindowSideSnapshot, WindowWorkspaceSnapshot } from "@g-ai/tabs-ui/windowing";
-import { createImageDocumentRegistry, imageTabDefinitions, IMAGE_JOIN_GROUP, OPEN_IMAGE_TAB, type ImageDocumentDescription } from "./imageDocuments";
+import { createImageDocumentRegistry, imageTabDefinitions, IMAGE_JOIN_GROUP, IMAGES_TAB, type ImageDocumentDescription } from "./imageDocuments";
 import { imageParticipation, openImageTabs } from "./imageParticipation";
 
 const description = (assetKey: string, revision = "4x3:100", title = assetKey): ImageDocumentDescription => ({
@@ -52,11 +52,11 @@ describe("image document registry", () => {
     expect(registry.documentOf(copy.tabId)?.assetKey).toBe("a");
   });
 
-  it("defines Open image and a joinable tab per instance, numbering a document's later tabs", () => {
+  it("defines Images and a joinable tab per instance, numbering a document's later tabs", () => {
     const registry = createImageDocumentRegistry();
     const a = registry.open(description("a")), copy = registry.duplicate(a.tabId)!;
     expect(imageTabDefinitions(registry.getSnapshot())).toEqual([
-      { id: OPEN_IMAGE_TAB, label: "Open image" },
+      { id: IMAGES_TAB, label: "Images" },
       { id: a.tabId, label: "a", surface: { joinGroup: IMAGE_JOIN_GROUP }, icon: "image" },
       { id: copy.tabId, label: "a (2)", surface: { joinGroup: IMAGE_JOIN_GROUP }, icon: "image" },
     ]);
@@ -101,7 +101,7 @@ describe("image participation", () => {
   });
 
   it("counts every image tab either side holds as open", () => {
-    const open = openImageTabs(workspace(side([a.tabId, OPEN_IMAGE_TAB]), side(["location"], { contextHidden: [b.tabId] })));
+    const open = openImageTabs(workspace(side([a.tabId, IMAGES_TAB]), side(["location"], { contextHidden: [b.tabId] })));
     expect([...open].sort()).toEqual([a.tabId, b.tabId].sort());
   });
 });
