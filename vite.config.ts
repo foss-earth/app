@@ -1,7 +1,7 @@
 import { configDefaults, defineConfig } from 'vitest/config'
 import { defaultClientConditions, defaultServerConditions } from 'vite'
 import react from '@vitejs/plugin-react'
-import { execSync } from 'node:child_process'
+import { sourceIdentity } from '@g-ai/versioning'
 import { appFiles } from './vite/appFiles.ts'
 import { builtFrom } from './vite/builtFrom.ts'
 import { crossOriginIsolation } from './vite/crossOriginIsolation.ts'
@@ -19,28 +19,12 @@ import { bootTerminal, browserRecovery, testPlans } from '@g-ai/tabs-ui/vite'
 // Both local development and the compiled artifact use the landing site's app route.
 const base = '/app/'
 
-function getGitOutput(command: string): string | null {
-  try {
-    return execSync(command, { encoding: 'utf8' }).trim()
-  } catch {
-    return null
-  }
-}
-
-function getRepositorySlug(): string {
-  const envRepository = process.env.GITHUB_REPOSITORY?.trim()
-  if (envRepository) return envRepository
-
-  const remoteUrl = getGitOutput('git config --get remote.origin.url') ?? ''
-  const githubMatch = remoteUrl.match(/github\.com[:/]([^/]+\/[^/]+)$/)
-  return githubMatch?.[1].replace(/\.git$/, '') ?? 'foss-earth/app'
-}
-
-const sourceCommit = getGitOutput('git rev-parse --short=12 HEAD') ?? 'unknown'
 // What the app is built from: a change anywhere else, such as a note in TODO.md, does not change what runs, so it does not make the build "-dirty".
 const BUILT_FROM = ['index.html', 'src', 'public', 'vite', 'vite.config.ts', 'tsconfig.json', 'tsconfig.app.json', 'tsconfig.node.json', 'package.json', 'package-lock.json']
-const sourceDirty = Boolean(getGitOutput(`git status --short -- ${BUILT_FROM.join(' ')}`))
-const sourceVersion = `${sourceCommit}${sourceDirty ? '-dirty' : ''}`
+const source = sourceIdentity(import.meta.dirname, process.env.GITHUB_REPOSITORY, {
+  paths: BUILT_FROM,
+  fallbackRepository: 'foss-earth/app',
+})
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -74,8 +58,8 @@ export default defineConfig({
   },
   define: {
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
-    __SOURCE_VERSION__: JSON.stringify(sourceVersion),
-    __REPOSITORY_SLUG__: JSON.stringify(getRepositorySlug()),
+    __SOURCE_VERSION__: JSON.stringify(source.sourceVersion),
+    __REPOSITORY_SLUG__: JSON.stringify(source.repository),
     __PAGES_REPOSITORY_SLUG__: JSON.stringify('foss-earth/foss-earth.github.io'),
   },
   // The app's own files are kept on the visitor's device by a service worker (docs/app-files.md),
