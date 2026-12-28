@@ -72,6 +72,17 @@ export {
 export { connectMapDetailRuntime, type MapDetailRuntime } from "@foss-earth/engine/settings";
 export { connectMapDetailLog } from "@foss-earth/engine/panels";
 export { WindowOverlay, type WindowOverlayHandle, type WindowOverlayProps } from "./WindowOverlay";
+export {
+  mountGlobeWorkspace,
+  connectStartupProgress,
+  type GlobeWorkspaceHandle,
+  type GlobeWorkspaceViewBridge,
+  type MountGlobeWorkspaceOptions,
+  type WorkspaceTabId,
+  type StartupProgressSource,
+  type StartupProgressStep,
+  type StartupLogOptions,
+} from "./mountWorkspace";
 export { SectionsPanel, type PanelSection } from "@g-ai/tabs-ui/react";
 export { MeshInspectorPanel, type MeshInspectorPanelProps } from "@g-ai/tabs-ui/react";
 export { ChoiceTrack, HelpTip, IconButton, ParameterSettings, Resettable, type ChoiceTrackChoice, type ChoiceTrackProps, type IconButtonProps, type ResettableProps } from "@g-ai/tabs-ui/react";

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { getAppSettings, resetAppSettings } from "./appSettings";
+import { configureAppSettings, getAppSettings, resetAppSettings } from "./appSettings";
 import { SETTINGS_STORAGE_KEY } from "./registry";
 
 function savedValues(): Record<string, unknown> {

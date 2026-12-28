@@ -1,9 +1,10 @@
 /** Earth tab composition. Shared UI owns docking, persistence and context lifecycle. */
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { WindowOverlay as SharedWindowOverlay, AdoptedElement, SectionsPanel, type PanelSection } from "@g-ai/tabs-ui/react";
-import { browserOverlayGeometry, browserOverlayLayout, createTabPresetSave } from "@g-ai/tabs-ui/browser";
+import { createLogLayout } from "./logLayout";
+import { createTabPresetSave } from "@g-ai/tabs-ui/browser";
 import { SAVED_WORKSPACE_STORAGE_KEY } from "@g-ai/tabs-ui/windowing";
-import type { WindowSearchEntry, WindowTabDefinition, WindowOverlayLogSize, WindowSlotId, WorkspaceSnapshotSource } from "@g-ai/tabs-ui/windowing";
+import type { WindowSearchEntry, WindowTabDefinition, WindowOverlayLogSize, WindowSlotId, WindowWorkspaceStateInit, WorkspaceSnapshotSource } from "@g-ai/tabs-ui/windowing";
 import type { SettingsRegistry, SettingsStorage } from "@g-ai/tabs-ui/settings";
 import { browserDeviceLocation, createLocationDraftStore, LOCATION_PLACE_DRAFT_KEY, type DeviceLocationFix, type LocationDraftStore, type GeodeticLocation, type LocationSearchProvider, type LocationHostDataCodec } from "@foss-earth/engine";
 import { LocationPanel, type LocationPanelContribution } from "@foss-earth/engine/react";
@@ -14,7 +15,7 @@ import { TAB_PICKER_ID, WINDOWS_PRESENTATION_ID, WORLD_EDGES_ID, WORLD_RESIZE_ID
 import { poseEditTitle, requestPoseEditStop, subscribePoseEditTitle } from "../app/poseEditor/poseEditTab";
 type WorldPresentationChoice = "auto" | "overlay" | "split";
 type WorldResize = "live" | "release";
-import { GAME_LOG_SIZE_EVENT, revealGameLogErrors, type GameLogSizeChange } from "@g-ai/tabs-ui/browser";
+import { revealGameLogErrors } from "@g-ai/tabs-ui/browser";
 import type { ViewerTabs as SphereTabs, ViewerTabsSnapshot as SphereTabsSnapshot } from "@foss-earth/sphere-image/panels";
 
 type SectionTabId = "controls" | "interface" | "settings" | "wasm";
@@ -49,7 +50,7 @@ function subscribeLogTab(onChange: () => void): () => void {
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-log-visible"] });
   return () => observer.disconnect();
 }
-/** The floating log is only the widest arrangement. Everywhere else it is a tab. */
+/** History remains a tab unless a separate log was requested and fits. Wait for initial layout before auto-opening on errors. */
 function logTabShown(): boolean {
   return document.documentElement.dataset.logVisible === "false";
 }
@@ -90,14 +91,14 @@ export interface WindowOverlayHandle<TabId extends string = never> {
    * What a toolbar button does: shows the tab, or closes it when it is already
    * the one showing.
    */
-  toggleTab(tabId: BuiltInTabId | TabId): void;
-  closeTab(tabId: BuiltInTabId | TabId): void;
+  toggleTab(tabId: BuiltInTabId | TabId | "log"): void;
+  closeTab(tabId: BuiltInTabId | TabId | "log"): void;
   /**
    * Opens a tab on `slotId`'s side and selects it there, such as a document
    * opened from that side's +; a tab already open is selected where it is. A
    * tab added to `additionalTabs` in the same update opens once it arrives.
    */
-  openTabInSlot(tabId: BuiltInTabId | TabId, slotId: WindowSlotId): void;
+  openTabInSlot(tabId: BuiltInTabId | TabId | "log", slotId: WindowSlotId): void;
   /** Minimizes (`true`) or expands (`false`) a window slot. */
   setSlotCollapsed(slotId: WindowSlotId, collapsed: boolean): void;
   /** What each side holds and shows, and the side the person last used. */
@@ -190,12 +191,18 @@ export interface WindowOverlayProps<TabId extends string = never> {
   locationDraft?: LocationDraftStore;
   /** Existing host scene/view notification; mountGlobeApp supplies its one rendered-frame event. */
   observeLocation?: (listener: () => void) => () => void;
+  /** Preserve registered tabs and saved selections until the renderer is attached. */
+  starting?: boolean;
+  /** Default workspace layout used only when storage has no saved workspace yet. */
+  defaultWorkspace?: WindowWorkspaceStateInit<BuiltInTabId | TabId | "log">;
+  /** Optional storage key for saved workspace state (defaults to SAVED_WORKSPACE_STORAGE_KEY). */
+  storageKey?: string;
   settings?: SettingsRegistry;
   storage?: SettingsStorage | null;
   overlayApiRef?: { current: WindowOverlayHandle<TabId> | null };
   /** Return `false` to keep the tab open. */
-  onBeforeCloseTab?: (tabId: BuiltInTabId | TabId) => boolean | void;
-  onTabVisibility?: (tabId: BuiltInTabId | TabId, visible: boolean) => void;
+  onBeforeCloseTab?: (tabId: BuiltInTabId | TabId | "log") => boolean | void;
+  onTabVisibility?: (tabId: BuiltInTabId | TabId | "log", visible: boolean) => void;
 }
 
 
@@ -206,7 +213,7 @@ export function WindowOverlay<TabId extends string = never>({
   mapTab, basemapTab, layersTab, oceanTab, areaTab, rendererTab, cameraTab, earthTab, skyTab, timeTab, scenesTab, headsetTab, aboutTab, bugReportTab, testFeedbackTab, accountTab, browserDataTab,
   onBugReportShow, sphereTabs, leavePhoto, locationSearchProvider, onDeviceLocation,
   enableAirportPresets = false, locationContribution, locationHostDataCodec,
-  locationDraft, observeLocation, settings: suppliedSettings, storage: suppliedStorage,
+  starting = false, defaultWorkspace, storageKey, locationDraft, observeLocation, settings: suppliedSettings, storage: suppliedStorage,
   overlayApiRef: suppliedOverlayApiRef, onBeforeCloseTab, onTabVisibility,
 }: WindowOverlayProps<TabId>) {
   type OverlayTabId = BuiltInTabId | TabId | "log";
@@ -217,13 +224,25 @@ export function WindowOverlay<TabId extends string = never>({
   }
   const storage = useMemo(() => suppliedStorage === undefined ? browserStorage() : suppliedStorage, [suppliedStorage]);
   // The workspace parser deduplicates across both windows after the two former tabs merge.
-  const workspaceStorage = useMemo(() => storage && ({
-    getItem(key: string) {
-      const raw = storage.getItem(key);
-      return key === SAVED_WORKSPACE_STORAGE_KEY && raw ? raw.replace(/"(?:open-image|add-image)"/g, '"images"') : raw;
-    },
-    setItem: (key: string, value: string) => storage.setItem(key, value),
-  }), [storage]);
+  const workspaceStorage = useMemo(() => {
+    const keyName = storageKey ?? SAVED_WORKSPACE_STORAGE_KEY;
+    const fallback = defaultWorkspace ? JSON.stringify({
+      primary: { tabs: [], activeTab: null, collapsed: false, width: null, height: null, ...defaultWorkspace.primary },
+      secondary: { tabs: [], activeTab: null, collapsed: false, width: null, height: null, ...defaultWorkspace.secondary },
+    }) : null;
+    if (!storage && !fallback) return null;
+    return {
+      getItem(key: string) {
+        if (key !== SAVED_WORKSPACE_STORAGE_KEY) return storage?.getItem(key) ?? null;
+        const raw = storage?.getItem(keyName) ?? null;
+        if (raw) return raw.replace(/"(?:open-image|add-image)"/g, '"images"');
+        return fallback;
+      },
+      setItem(key: string, value: string) {
+        storage?.setItem(key === SAVED_WORKSPACE_STORAGE_KEY ? keyName : key, value);
+      },
+    };
+  }, [storage, storageKey, defaultWorkspace]);
   const settings = suppliedSettings ?? getAppSettings();
   const getSearchMetadataSnapshot = useCallback(() => settings.list().map(spec => {
     const visibility = spec.visibleWhen && settings.has(spec.visibleWhen.id)
@@ -269,6 +288,7 @@ export function WindowOverlay<TabId extends string = never>({
     (): "tab" | "dropdown" => settings.has(TAB_PICKER_ID) ? settings.get(TAB_PICKER_ID) : "tab",
     (): "tab" | "dropdown" => "tab",
   );
+  const [unreadError, setUnreadError] = useState(false);
   const logIsTab = useSyncExternalStore(subscribeLogTab, logTabShown, () => false);
   const altitudeReference = useSyncExternalStore<AltitudeReference>(
     (listener) => settings.has(POSITION_ALTITUDE_ID) ? settings.watch(POSITION_ALTITUDE_ID, () => listener()) : () => {},
@@ -297,9 +317,14 @@ export function WindowOverlay<TabId extends string = never>({
     if (testFeedbackTab) overlayApiRef?.current?.openOrSelectTab("test-feedback");
   }, [testFeedbackTab, overlayApiRef]);
   useEffect(() => {
-    if (!logIsTab) return;
+    if (!logIsTab) { setUnreadError(false); return; }
     const log = document.getElementById("app-log");
-    if (log) return revealGameLogErrors(log, () => overlayApiRef.current?.openOrSelectTab("log"));
+    if (log) return revealGameLogErrors(log, () => {
+      const api = overlayApiRef.current;
+      const state = api?.workspace.getSnapshot();
+      if (state && !state.primary.tabs.length && !state.secondary.tabs.length) api?.openOrSelectTab("log");
+      else if (!log.closest(".foss-earth-log-tab")) setUnreadError(true);
+    });
   }, [logIsTab, overlayApiRef]);
   const sectionTabs: Partial<Record<SectionTabId, readonly PanelSection[]>> = {
     ...(controlsSections ? { controls: controlsSections } : {}),
@@ -345,17 +370,23 @@ export function WindowOverlay<TabId extends string = never>({
     "panorama": sphere.title ?? poseTitle ?? "360",
     "panorama-settings": "360 image settings",
   };
-  const sectionIds = (Object.keys(sectionLabels) as SectionTabId[]).filter(id => sectionTabs[id]);
-  const elementIds = (Object.keys(elementLabels) as ElementTabId[]).filter(id => elementTabs[id]);
+  const sectionIds = (Object.keys(sectionLabels) as SectionTabId[]).filter(id => starting || sectionTabs[id]);
+  const elementIds = (Object.keys(elementLabels) as ElementTabId[]).filter(id => elementTabs[id] || (starting && !SPHERE_ONLY.has(id) && id !== "test-feedback"));
   const builtIn = new Set<string>(["location", ...sectionIds, ...elementIds]);
-  const tabDefinitions: readonly WindowTabDefinition<OverlayTabId>[] = [
+  const choices: readonly WindowTabDefinition<OverlayTabId>[] = [
     { id: "location", label: "Location" },
-    ...(logIsTab ? [{ id: "log" as const, label: "Log" }] : []),
+    { id: "log", label: unreadError ? "Log (!)" : "Log" },
     ...sectionIds.map(id => ({ id, label: sectionLabels[id] })),
     ...additionalTabs.filter(tab => !builtIn.has(tab.id)),
     // The 360 photograph's tab takes the world's place, as an image tab does.
     ...elementIds.map(id => ({ id, label: elementLabels[id], ...(id === "panorama" ? { icon: "sphere" as const } : {}) })),
   ];
+  // An embedded app can name its own tools. Native extensions such as Navigation,
+  // Share and Record belong to the stock group, too.
+  const tabDefinitions = choices.some(tab => tab.pickerGroup)
+    ? [...choices.filter(tab => tab.pickerGroup),
+       ...choices.filter(tab => !tab.pickerGroup).map(tab => ({ ...tab, pickerGroup: "FOSS Earth" }))]
+    : choices;
   const searchableSettings = settings.list().filter(spec => !spec.sensitive && (!spec.visibleWhen
     || settings.has(spec.visibleWhen.id) && Object.is(settings.get(spec.visibleWhen.id), spec.visibleWhen.value)));
   const registeredSearchEntries = searchableSettings.flatMap(spec =>
@@ -398,19 +429,11 @@ export function WindowOverlay<TabId extends string = never>({
   const existingSectionNames = new Set(sectionSearchEntries.map(entry => `${entry.tabId}/${entry.title.toLocaleLowerCase()}`));
   const allSearchEntries = [...searchEntries, ...registeredSearchEntries, ...sectionSearchEntries,
     ...registrySectionSearchEntries.filter(entry => !existingSectionNames.has(`${entry.tabId}/${entry.title.toLocaleLowerCase()}`))];
-  const restorable = new Set(tabDefinitions.filter(tab => tab.id !== "log" && !SPHERE_ONLY.has(tab.id) && tab.available !== false).map(tab => tab.id));
-  const geometry = useMemo(() => browserOverlayGeometry(window, () => {
-    const bar = document.querySelector(".hud-bar")?.getBoundingClientRect();
-    return bar && bar.height > 0 ? bar.top : null;
-  }), []);
-  const layout = useMemo(() => browserOverlayLayout(document.documentElement), []);
+  const restorable = new Set(tabDefinitions.filter(tab => !SPHERE_ONLY.has(tab.id) && tab.available !== false).map(tab => tab.id));
+  const { geometry, layout } = useMemo(() => createLogLayout(settings, window), [settings]);
+  // A separate log can use spare space. Its preferred size never resizes the windows.
   const logSize = useMemo<WindowOverlayLogSize>(() => ({
-    getWidth() { const log = document.querySelector<HTMLElement>("#app-log[data-sized]"); return log ? Number.parseFloat(log.style.width) || null : null; },
-    subscribe(listener) {
-      const onSize = (event: Event): void => listener((event as CustomEvent<GameLogSizeChange>).detail);
-      window.addEventListener(GAME_LOG_SIZE_EVENT, onSize);
-      return () => window.removeEventListener(GAME_LOG_SIZE_EVENT, onSize);
-    },
+    getWidth: () => null, subscribe: () => () => {},
   }), []);
   return <><SharedWindowOverlay<OverlayTabId>
     tabPicker={tabPicker}
@@ -439,7 +462,7 @@ export function WindowOverlay<TabId extends string = never>({
       edges: flushEdges ? "flush" : "inset",
     }}
     onTabVisibility={(tabId, visible) => {
-      if (tabId === "log") return;
+      if (tabId === "log" && visible) setUnreadError(false);
       if (visible && tabId === "bug-report") onBugReportShow?.();
       onTabVisibility?.(tabId, visible);
     }}
@@ -452,11 +475,12 @@ export function WindowOverlay<TabId extends string = never>({
       // A surface fills its body; it has no settings footer to save.
       // The Map tab keeps Save as preset in its own menu, so the map can fill the tab.
       // Select area keeps its corners itself; a settings preset would have nothing of them to save.
-      const save = tabId === "map" || tabId === "images" || tabId === "area" || tabId === "settings" || tabId === "account" || tabId === "browser-data" || tabId === "vr" || definition?.surface ? null : <TabPresetSave settings={settings} tab={tabId} what={definition?.label ?? tabId} />;
+      const save = tabId.startsWith("host:") || tabId === "map" || tabId === "images" || tabId === "area" || tabId === "settings" || tabId === "account" || tabId === "browser-data" || tabId === "vr" || definition?.surface ? null : <TabPresetSave settings={settings} tab={tabId} what={definition?.label ?? tabId} />;
       const sections = sectionTabs[tabId as SectionTabId];
       if (sections) return <SectionsPanel sections={sections} storage={storage} leading={tabId === "interface" ? interfaceLead : undefined} footer={save} />;
       const element = elementTabs[tabId as ElementTabId];
       if (element) return <><AdoptedElement element={element} className="foss-earth-element-tab" />{save}</>;
+      if (starting && tabId !== "location" && builtIn.has(tabId)) return <p role="status">{definition?.label} will be available when the globe starts.</p>;
       if (tabId !== "location") {
         const extra = renderAdditionalTab?.(tabId as TabId) ?? null;
         return <>{extra}{save}</>;

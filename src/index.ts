@@ -7,14 +7,18 @@ import type { PoiSpriteSizeParams } from "@foss-earth/engine";
 import type { OrbitCompassScaleParams } from "@foss-earth/engine/compass";
 import type { RasterBaseMapSource } from "@foss-earth/engine";
 import type { TerrainSource } from "@foss-earth/engine";
+import type { GoogleTilesKeyProvider } from "@foss-earth/engine/settings";
 
 export type { GlobeHandle, GlobeLayer, GlobeLayerContext, GlobeLayerState, GlobeViewState, GlobeTheme, GlobeInputModePreference, GlobeInputSensitivitySettings } from "@foss-earth/engine";
 export type { InputModeHudHandle } from "@foss-earth/engine/panels";
 export { DEFAULT_INPUT_SENSITIVITY } from "@foss-earth/engine";
 export { createGlobeApp } from "./app/createGlobeApp";
-export type { GlobeAppHandle, GlobeAppOptions } from "./app/createGlobeApp";
+export type { GlobeAppHandle, GlobeAppOptions, GlobeAppWorkspaceHost } from "./app/createGlobeApp";
 export type { GlobeAppHostTab, HostTabId } from "./app/hostTabs";
-export { mountGlobeApp } from "./app/mountGlobeApp";
+export { mountGlobeApp, type MountGlobeAppOptions } from "./app/mountGlobeApp";
+export { configureAppSettings, type AppSettingsConfig } from "./settings/appSettings";
+export type { GoogleTilesAccess, GoogleTilesKeyProvider } from "@foss-earth/engine/settings";
+export { hasTerrainDecalSurface, setTerrainDecal, packTerrainStrokes, type TerrainDecal, type TerrainStroke } from "@foss-earth/engine/babylon";
 export { createBabylonLayer, createMeshCullable, asBabylonContext } from "@foss-earth/engine/layers";
 export { DEFAULT_RASTER_BASE_MAP_ID, RASTER_BASE_MAP_SOURCES, resolveRasterBaseMapSource } from "@foss-earth/engine";
 export type { RasterBaseMapProtocol, RasterBaseMapSource } from "@foss-earth/engine";
@@ -73,7 +77,9 @@ export {
 
 export interface GlobeOptions {
   container?: string | HTMLElement;
+  embedded?: boolean;
   apiKey?: string | null;
+  googleCredential?: GoogleTilesKeyProvider;
   baseMap?: string | RasterBaseMapSource | null;
   preferGoogleTiles?: boolean;
   getSurfaceHeightMeters?: (latDeg: number, lonDeg: number) => number | null;
@@ -92,7 +98,9 @@ export async function createGlobe(options: GlobeOptions = {}): Promise<GlobeAppH
   }
 
   return createGlobeApp(rootElement, {
+    embedded: options.embedded,
     googleApiKey: options.apiKey,
+    googleCredential: options.googleCredential,
     baseMap: options.baseMap,
     preferGoogleTiles: options.preferGoogleTiles,
     getSurfaceHeightMeters: options.getSurfaceHeightMeters,

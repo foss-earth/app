@@ -757,19 +757,27 @@ describe("createGlobeApp smoke behavior", () => {
     expect(setGlobeAnchorRotation).toHaveBeenCalledWith(false);
   });
 
-  it("logs what automatic adjustment did and why", async () => {
-    const { app, root } = await createAppUnderTest();
+  it("keeps repeated adjustments in one live Basemap reading without expanding the log", async () => {
+    const { app } = await createAppUnderTest();
     const adjusted = vi.mocked(app.runtime.onDetailAdjusted).mock.calls[0][0];
-    adjusted({ at: 0, from: 0, to: 0.25, meanFrameMs: 23.14, goalMs: 16.7 });
-    adjusted({ at: 1, from: 0.25, to: 0, meanFrameMs: 12, goalMs: 16.7 });
-    const text = `${root.textContent ?? ""}${document.body.textContent ?? ""}`;
-    expect(text).toContain("Map detail coarsened 0.25 levels to hold the frame time: frames averaged 23.1 ms against a 16.7 ms goal.");
-    expect(text).toContain("Map detail returned 0.25 levels toward what you asked for");
+    const reading = app.basemapTab.querySelector<HTMLElement>('[data-settings-section="basemap/auto"] [data-role="detail-adjustment"]')!;
+    const log = document.getElementById("app-log")!;
+    const before = log.textContent;
+    expect(reading.hidden).toBe(true);
+    for (let at = 0; at < 100; at++) {
+      adjusted({ at, from: 0, to: 0.25, meanFrameMs: 23.14, goalMs: 16.7 });
+      expect(reading.textContent).toContain("0.25 levels coarser · 23.1 ms average / 16.7 ms goal");
+      adjusted({ at, from: 0.25, to: 0, meanFrameMs: 12, goalMs: 16.7 });
+    }
+    expect(reading.hidden).toBe(false);
+    expect(reading.textContent).toContain("0.25 levels finer · 12.0 ms average / 16.7 ms goal");
+    expect(log.textContent).toBe(before);
   });
 
-  it("logs a limit on 2D imagery once delivery settles, and when it ends", async () => {
-    const { app, root } = await createAppUnderTest();
-    const text = () => `${root.textContent ?? ""}${document.body.textContent ?? ""}`;
+  it("keeps routine page-table pressure and recovery out of the log", async () => {
+    const { app } = await createAppUnderTest();
+    const text = () => document.getElementById("app-log")!.textContent;
+    const before = text();
     const report = (feedback: Record<string, unknown>) => {
       vi.mocked(app.runtime.getRasterDetailFeedback).mockReturnValue({
         support: "ready", pending: false, limits: [], effectiveTarget: null, source: { id: "usgs-imagery", version: "1", label: "USGS Imagery" }, constraints: [], ...feedback,
@@ -780,11 +788,9 @@ describe("createGlobeApp smoke behavior", () => {
     report({ pending: true, limits: ["backend", "loading"], constraints: [tables] });
     expect(text()).not.toContain("page tables");
     report({ limits: ["backend"], constraints: [tables] });
-    expect(text()).toContain("2D imagery is limited by the page tables: 16 available, 20 needed by visible patches. 4 patches draw one coarser page instead.");
+    expect(text()).toBe(before);
     report({ limits: [], constraints: [] });
-    expect(text()).toContain("2D imagery is no longer limited by the page tables.");
-    // The limit's own line says so: the warning is gone.
-    expect(text()).not.toContain("20 needed by visible patches");
+    expect(text()).toBe(before);
   });
 
   it("says what is wrong with the map only while it is, and nothing about a 2D basemap still starting", async () => {

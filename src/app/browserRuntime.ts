@@ -204,6 +204,7 @@ export async function createEarthBrowserRuntime(canvas: HTMLCanvasElement, optio
     // first chosen: on a cold visit it put the first frame about 1.2 s later (Fast 4G, 4× CPU).
     const savedGoogleKey = settings.get("map.source.googleKey");
     const startsOnGoogle = options.preferGoogleTiles !== false
+      && options.googleCredential?.kind !== "provider"
       && Boolean(options.googleCredential?.kind === "hosted" || options.googleApiKey?.trim() || (typeof savedGoogleKey === "string" && savedGoogleKey.trim()));
     let googleCode: { providers: BrowserGlobeGoogleProviders; adapter: typeof import("@foss-earth/renderer/google-preparation") | null } | null = null;
     let googleCodeLoad: Promise<void> | null = null;

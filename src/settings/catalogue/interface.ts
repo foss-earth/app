@@ -148,7 +148,17 @@ export const APP_FILE_PARAMETERS: readonly ParameterSpec[] = [
   },
 ];
 /** Compatibility aggregate; each parameter's implementation comes from its owner. */
+export const SEPARATE_LOG_ID = "interface.log.separate";
 export const INTERFACE_PARAMETERS: readonly ParameterSpec[] = [
+  {
+    id: SEPARATE_LOG_ID,
+    label: "Separate log",
+    description: "Show the log between the windows when there is room. On smaller screens, open Log from the tab picker.",
+    unit: "none", kind: "boolean", default: false,
+    defaultReason: "A tab keeps the map clear and the log within reach at any width.",
+    home: { tab: "interface", section: "log", level: "main" },
+    appliesLive: true, source: "src/shell/WindowOverlay.tsx",
+  },
   ...APP_FILE_PARAMETERS, ...UI_PARAMETERS, ...toolbarParameters, ...POSITION_PARAMETERS,
   ...MAP_SOURCE_HUD_LAYOUT_PARAMETERS.map(spec => ({ ...spec, source: "src/app/createGlobeApp.ts" })),
   ...TOOLBAR_BOTTOM_CLEARANCE_PARAMETERS.map(spec => ({ ...spec, source: "src/app/createGlobeApp.ts" })),

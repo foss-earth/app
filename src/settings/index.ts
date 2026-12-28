@@ -5,7 +5,7 @@
  * A host registers its own parameters there, under its own id prefix, and
  * draws them with `createParameterSection` from foss-earth/shell.
  */
-export { getAppSettings, resetAppSettings } from "./appSettings";
+export { configureAppSettings, getAppSettings, resetAppSettings, type AppSettingsConfig } from "./appSettings";
 export {
   createSettingsRegistry,
   SETTINGS_STORAGE_KEY,

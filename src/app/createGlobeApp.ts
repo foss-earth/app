@@ -22,7 +22,7 @@ import { earthComputeScheduling } from "./computeReport";
 import { createEarthFeatureFramePreparation } from "./framePreparation";
 import type { GlobeFramePreparation } from "@foss-earth/engine/babylon";
 import { createEarthUiHost } from "./uiHost";
-import { attachBootLog, bootStep, createGameLog, type GameLogLine, type GameLogTone } from "@g-ai/tabs-ui/browser";
+import { attachBootLog, bootStep, createGameLog, type GameLog, type GameLogLine, type GameLogTone } from "@g-ai/tabs-ui/browser";
 import { applyRendererChoice, paniniDrawnProjection } from "@foss-earth/renderer/babylon";
 import { paniniSourceToOutputNdc } from "@foss-earth/renderer";
 import { RASTER_BASE_MAP_SOURCES, resolveRasterBaseMapSource, resolveTerrainSource, type RasterBaseMapSource } from "@foss-earth/engine";
@@ -30,9 +30,10 @@ import {
   resolveMapRuntimeConfig,
   setMapSourcePreference,
   setTerrainSourcePreference,
+  type GoogleTilesKeyProvider,
 } from "@foss-earth/engine/settings";
 import { TERRAIN_SOURCES, type TerrainSource } from "@foss-earth/engine";
-import { getAppSettings } from "../settings/appSettings";
+import { configureAppSettings, getAppSettings } from "../settings/appSettings";
 import { openAccountSession } from "./accountSession";
 import { INPUT_SENSITIVITY_IDS, PERFORMANCE_HUD_METRICS, POSITION_ALTITUDE_ID, TOOLBAR_EDIT_PRIORITIES_ID, TOOLBAR_PRIORITIES, toolbarPriorityParameterId } from "../settings/catalogue";
 import { createParameterControl, type ParameterControlHandle } from "@g-ai/tabs-ui/browser";
@@ -194,8 +195,8 @@ export interface GlobeAppHandle extends GlobeHandle {
   bugReportTab: HTMLElement;
   testFeedbackTab?: HTMLElement;
   testFeedback?: TestFeedbackSession;
-  /** Sign in, and the signed-in account's Google 3D Tiles budget. */
-  accountTab: HTMLElement;
+  /** Sign in, and the signed-in account's Google 3D Tiles budget. Omitted in embedded hosts. */
+  accountTab?: HTMLElement;
   /** Review and clear this site's browser data, keeping API keys by default. */
   browserDataTab: HTMLElement;
   onBugReportShow(): void;
@@ -241,9 +242,27 @@ export interface GlobeAppHandle extends GlobeHandle {
   onTabVisibility(tabId: string, visible: boolean): void;
 }
 
+export interface GlobeAppWorkspaceHost {
+  /** A pre-mounted workspace keeps this controller alive when 3D detaches. */
+  readonly theme?: ReturnType<typeof bindEarthTheme>;
+  readonly shellElement: HTMLElement;
+  readonly canvasElement: HTMLCanvasElement;
+  readonly overlayRoot: HTMLElement;
+  readonly log: GameLog;
+  readonly overlayApiRef: { current: WindowOverlayHandle<"dev" | ImageTabId | HostTabId> | null };
+  readonly hostTabs?: readonly GlobeAppHostTab[];
+}
+
 export interface GlobeAppOptions {
   /** Visible app name shown in agent approval prompts (defaults to "FOSS Earth"). */
   appName?: string;
+  /**
+   * Embedded host mode: leave host authentication, URLs/history, service workers,
+   * page auto-reload and standalone query parameters alone.
+   */
+  embedded?: boolean;
+  /** Pre-mounted workspace shell (`mountGlobeWorkspace`) to attach into without remounting tabs. */
+  workspace?: GlobeAppWorkspaceHost;
   /** Additional native window tabs. IDs use host: to keep built-in and image tabs independent. */
   hostTabs?: readonly GlobeAppHostTab[];
   /** Explicit extra observations available to custom test links. */
@@ -251,6 +270,8 @@ export interface GlobeAppOptions {
   /** Download full diagnostics and open an issue draft in this GitHub repository. */
   issueReporter?: IssueReporterConfig;
   googleApiKey?: string | null;
+  /** Host-owned credential provider for Google 3D Tiles (never stored in settings or URLs). */
+  googleCredential?: GoogleTilesKeyProvider;
   baseMap?: string | RasterBaseMapSource | null;
   preferGoogleTiles?: boolean;
   getSurfaceHeightMeters?: (latDeg: number, lonDeg: number) => number | null;
@@ -357,16 +378,19 @@ function resolveDevRetiredTestBaseMap(): RasterBaseMapSource | null {
   return null;
 }
 
-function getFallbackNoticeMessage(status: BabylonRuntime["status"]): string {
+function getFallbackNoticeMessage(status: BabylonRuntime["status"], embedded = false): string {
   if (status.lastError?.includes("paused until the budget") || status.lastError?.includes("Sign in again")) {
     return status.lastError;
   }
   if (!status.googleApiKeyProvided) {
+    if (embedded) return status.lastError || "Flat maps are showing.";
     return "Flat maps are showing. Sign in from Account to use Google Photorealistic 3D Tiles, or append ?gkey=YOUR_GOOGLE_MAPS_API_KEY.";
   }
 
   if (status.lastError) {
-    return `Fallback mode active because Google 3D tiles failed: ${status.lastError} Verify the key is valid, the Maps Tiles API is enabled, and localhost is allowed in key restrictions.`;
+    return embedded
+      ? status.lastError
+      : `Fallback mode active because Google 3D tiles failed: ${status.lastError} Verify the key is valid, the Maps Tiles API is enabled, and localhost is allowed in key restrictions.`;
   }
 
   return "Fallback mode active.";
@@ -424,11 +448,23 @@ export async function createGlobeApp(
   rootElement: HTMLElement,
   options: GlobeAppOptions = {},
 ): Promise<GlobeAppHandle> {
-  const hostTabs = [...validateHostTabs(options.hostTabs, rootElement)];
+  const embedded = Boolean(options.embedded);
+  const workspaceHost = options.workspace ?? null;
+  const overlayApiRef = options.overlayApiRef ?? workspaceHost?.overlayApiRef;
+  if (embedded) configureAppSettings({ embedded: true });
+  const hostTabs = [...validateHostTabs(options.hostTabs ?? workspaceHost?.hostTabs, rootElement, workspaceHost?.overlayRoot)];
   // Every module of the startup graph has been fetched and run by now.
   markBoot("boot:modules");
   bootStep("modules", "Starting the app", 0);
-  const cleanup: (() => void)[] = [() => rootElement.replaceChildren()];
+  const insertedChrome: Element[] = [];
+  const cleanup: (() => void)[] = [() => {
+    if (workspaceHost) {
+      for (const node of insertedChrome) node.remove();
+      insertedChrome.length = 0;
+    } else {
+      rootElement.replaceChildren();
+    }
+  }];
   let disposed = false;
   const disposeApp = () => {
     if (disposed) return;
@@ -436,10 +472,7 @@ export async function createGlobeApp(
     attemptEarthCleanup([...cleanup].reverse(), "Earth application cleanup failed.");
   };
   try {
-  rootElement.innerHTML = `
-    <div class="globe-shell">
-      <canvas id="globeCanvas" class="globe-canvas" aria-label="3D globe canvas"></canvas>
-
+  const chromeMarkup = `
       <div id="hudBarRoot"></div>
 
       <div id="helpModal" class="modal-overlay" hidden aria-modal="true" role="dialog"
@@ -484,8 +517,22 @@ export async function createGlobeApp(
         type="button" aria-label="Exit point of interest view">&#x2715;</button>
 
       <div id="extraPanelsGrid" class="extra-panels-grid"></div>
+  `;
+  if (workspaceHost) {
+    const template = document.createElement("template");
+    template.innerHTML = chromeMarkup;
+    for (const child of [...template.content.children]) {
+      insertedChrome.push(child);
+      workspaceHost.shellElement.insertBefore(child, workspaceHost.overlayRoot);
+    }
+  } else {
+    rootElement.innerHTML = `
+    <div class="globe-shell">
+      <canvas id="globeCanvas" class="globe-canvas" aria-label="3D globe canvas"></canvas>
+      ${chromeMarkup}
     </div>
   `;
+  }
 
   const hudBarRoot = rootElement.querySelector<HTMLElement>("#hudBarRoot");
   if (!hudBarRoot) {
@@ -533,7 +580,7 @@ export async function createGlobeApp(
     ],
   });
 
-  const canvas = rootElement.querySelector<HTMLCanvasElement>("#globeCanvas");
+  const canvas = workspaceHost?.canvasElement ?? rootElement.querySelector<HTMLCanvasElement>("#globeCanvas");
   cleanup.push(() => hudBar.destroy());
   if (!canvas) {
     throw new Error('Expected to find a canvas element with id "globeCanvas".');
@@ -556,26 +603,34 @@ export async function createGlobeApp(
     else delete document.documentElement.dataset.hudActivity;
   };
   applyActivityOutline();
+  cleanup.push(() => {
+    delete document.documentElement.dataset.hudHomeClearance;
+    delete document.documentElement.dataset.hudActivity;
+  });
   if (!settings.has(FRAME_PROFILING_IDS.enabled)) settings.register(frameProfilingParameters({ tab: "renderer", section: "performance" }));
   const ui = createEarthUiHost(settings, document);
   cleanup.push(() => ui.dispose());
-  const theme = bindEarthTheme(settings, document);
-  cleanup.push(() => theme.dispose());
+  const theme = workspaceHost?.theme ?? bindEarthTheme(settings, document);
+  if (!workspaceHost?.theme) cleanup.push(() => theme.dispose());
   const { getTheme, setTheme, onThemeChange, toggleTheme } = theme;
   const copy = createBrowserClipboard(document, navigator);
-  const logElement = document.createElement("div");
-  logElement.id = "app-log";
-  document.body.append(logElement);
-  cleanup.push(() => logElement.remove());
-  const log = createGameLog(settings, browserGameLogPorts(logElement, window, {
-    onSize: detail => window.dispatchEvent(new CustomEvent(GAME_LOG_SIZE_EVENT, { detail })),
-    isCentered: () => document.documentElement.dataset.dockLayout === "dual",
-    resizesWidth: () => document.documentElement.dataset.dockLayout !== "stacked",
-    isRightAligned: () => document.documentElement.dataset.dockLayout === "single" && document.documentElement.dataset.dockSide === "left",
-  }));
-
-  // Every line of the log is a step of the visit's trail, which Settings → Diagnostics copies as a report.
-  cleanup.push(() => log.destroy());
+  let log: GameLog;
+  if (workspaceHost) {
+    log = workspaceHost.log;
+  } else {
+    const logElement = document.createElement("div");
+    logElement.id = "app-log";
+    document.body.append(logElement);
+    cleanup.push(() => logElement.remove());
+    log = createGameLog(settings, browserGameLogPorts(logElement, window, {
+      onSize: detail => window.dispatchEvent(new CustomEvent(GAME_LOG_SIZE_EVENT, { detail })),
+      isCentered: () => document.documentElement.dataset.dockLayout === "dual",
+      resizesWidth: () => document.documentElement.dataset.dockLayout !== "stacked",
+      isRightAligned: () => document.documentElement.dataset.dockLayout === "single" && document.documentElement.dataset.dockSide === "left",
+    }));
+    // Every line of the log is a step of the visit's trail, which Settings → Diagnostics copies as a report.
+    cleanup.push(() => log.destroy());
+  }
   const diagnostics = startAppDiagnostics({
     log,
     settings,
@@ -584,16 +639,18 @@ export async function createGlobeApp(
   const gameLog = diagnostics.log;
   cleanup.push(() => diagnostics.destroy());
   // The log's history starts with the boot terminal's lines.
-  attachBootLog(gameLog);
-  const showFeatureSizes = wantsDev(window.location.search);
+  if (!embedded) attachBootLog(gameLog);
+  const showFeatureSizes = !embedded && wantsDev(window.location.search);
   setLazyFeatureLog((text, tone = "info") => {
     if (tone === "error" || showFeatureSizes) gameLog.print({ text, tone });
   });
   cleanup.push(() => setLazyFeatureLog(null));
   // Asked while the renderer starts: a browser may have opened its own copy of an older page, which then reloads before it has shown anything.
-  const publishedVersion = watchPublishedVersion({ settings, log: gameLog });
-  cleanup.push(() => publishedVersion.dispose());
-  diagnostics.addState(() => `Published: ${describePublishedVersion(publishedVersion.state(), publishedVersion.now())}`);
+  const publishedVersion = embedded ? null : watchPublishedVersion({ settings, log: gameLog });
+  if (publishedVersion) {
+    cleanup.push(() => publishedVersion.dispose());
+    diagnostics.addState(() => `Published: ${describePublishedVersion(publishedVersion.state(), publishedVersion.now())}`);
+  }
   let lastLoggedStatus: string | null = null;
   const statusLines = new Map<string, GameLogLine>();
   /** The map's trouble now, or null for none: a line stays only while its trouble does. */
@@ -617,21 +674,23 @@ export async function createGlobeApp(
   const applyRuntimeStatus = (status: BabylonRuntime["status"]): void => {
     onMapStatus?.(status);
     // With a 2D basemap, the runtime starts in fallback mode only until that map is up.
-    if (status.mode === "fallback" && (!status.rasterBaseMap || status.lastError)) logStatus(getFallbackNoticeMessage(status));
+    if (status.mode === "fallback" && (!status.rasterBaseMap || status.lastError)) logStatus(getFallbackNoticeMessage(status, embedded));
     else if (status.mode === "raster-basemap" && status.lastError) logStatus(getRasterWarningMessage(status));
     else if (status.mode !== "raster-basemap" && status.lastError) logStatus(getGoogleWarningMessage(status));
     else logStatus(null);
   };
 
-  const account = await openAccountSession(rootElement.ownerDocument);
-  cleanup.push(() => account.destroy());
-  const explicitGoogleKey = Boolean(options.googleApiKey?.trim()) || account.visitLocked;
-  if (!explicitGoogleKey && account.hosted) {
+  const account = embedded ? null : await openAccountSession(rootElement.ownerDocument);
+  if (account) cleanup.push(() => account.destroy());
+  const providerCredential = options.googleCredential?.kind === "provider" ? options.googleCredential : null;
+  const explicitGoogleKey = providerCredential ? false : Boolean(options.googleApiKey?.trim()) || Boolean(account?.visitLocked);
+  if (!providerCredential && !explicitGoogleKey && account?.hosted) {
     settings.setHostDefault("map.source.basemap", "google", "the signed-in account includes Google 3D Tiles");
   }
   const mapConfig = resolveMapRuntimeConfig({
     googleApiKey: explicitGoogleKey ? options.googleApiKey : null,
-    ignoreSavedGoogleKey: !explicitGoogleKey && Boolean(account.hosted),
+    googleCredential: options.googleCredential,
+    ignoreSavedGoogleKey: Boolean(providerCredential) || (!explicitGoogleKey && Boolean(account?.hosted)),
     baseMap: options.baseMap,
     preferGoogleTiles: options.preferGoogleTiles,
     terrainSource: options.terrainSource,
@@ -640,13 +699,13 @@ export async function createGlobeApp(
 
   let prepareSceneFrame: ((frame: GlobeFramePreparation) => void) | null = null;
   const browserPolicy = createEarthBrowserPolicy(settings);
-  const devRetiredTestBaseMap = resolveDevRetiredTestBaseMap();
+  const devRetiredTestBaseMap = embedded ? null : resolveDevRetiredTestBaseMap();
   const browser = await createEarthBrowserRuntime(canvas, {
     ...browserPolicy,
     onFrameError: diagnostics.frameFailed,
     framePreparation: { prepare: frame => prepareSceneFrame?.(frame) },
     googleApiKey: mapConfig.googleApiKey,
-    googleCredential: explicitGoogleKey ? null : account.hosted,
+    googleCredential: options.googleCredential ?? (explicitGoogleKey ? null : account?.hosted ?? null),
     preferGoogleTiles: devRetiredTestBaseMap ? false : mapConfig.preferGoogleTiles,
     rasterBaseMap: devRetiredTestBaseMap ?? mapConfig.rasterBaseMap,
     terrainSource: mapConfig.terrainSource,
@@ -745,7 +804,7 @@ export async function createGlobeApp(
   const rendererStorage = { getItem: (key: string) => window.localStorage.getItem(key), setItem: (key: string, value: string) => window.localStorage.setItem(key, value), removeItem: (key: string) => window.localStorage.removeItem(key) };
   const rendererAdvice = reportRendererStart(gameLog, runtime.renderer, runtime.engine, window, rendererStorage);
   const toggleTab = (tabId: Parameters<WindowOverlayHandle<"dev">["toggleTab"]>[0]): void => {
-    options.overlayApiRef?.current?.toggleTab(tabId);
+    overlayApiRef?.current?.toggleTab(tabId);
   };
   // One detail controller: the HUD rail and the Map tab's Detail group both
   // observe it, and it is the only writer of the renderer's detail target.
@@ -970,7 +1029,7 @@ export async function createGlobeApp(
     ? createInputModeHud(rootElement, rendererModePill, {
         document, settings, log: console, ui: ui.publicUi,
         // The per-event wheel log is for developer pages.
-        showDebug: wantsDev(window.location.search),
+        showDebug: !embedded && wantsDev(window.location.search),
         deviceHints: { platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints, coarsePointer: matchMedia("(pointer: coarse)").matches, finePointer: matchMedia("(pointer: fine)").matches },
         onModeChange: (mode) => runtime.setInputMode?.(mode),
         onSensitivityChange: (sensitivity) => runtime.setInputSensitivity?.(sensitivity),
@@ -981,7 +1040,7 @@ export async function createGlobeApp(
   const onRendererPillClick = (): void => toggleTab("renderer");
   cleanup.push(() => inputModeHud?.destroy());
   const onStatusClick = (): void => {
-    if (pictureTab) options.overlayApiRef?.current?.openOrSelectTab(pictureTab);
+    if (pictureTab) overlayApiRef?.current?.openOrSelectTab(pictureTab);
     else toggleTab("location");
   };
   const onBugReportClick = (): void => toggleTab("bug-report");
@@ -1054,7 +1113,21 @@ export async function createGlobeApp(
   cleanup.push(() => attemptEarthCleanup(stopWatchingSettings, "Earth settings subscriptions cleanup failed."));
   // Register each successful subscription before constructing the next one.
   const retainSettingsRelease = (release: () => void): void => { stopWatchingSettings.push(release); };
-    // What automatic adjustment did, and why, goes in the log as it happens.
+  // The last adjustment is a live reading beside the goal it responds to.
+  // Only map faults belong in the visit's log.
+  const adjustment = document.createElement("span");
+  adjustment.className = "foss-earth-parameter__reading";
+  adjustment.dataset.role = "detail-adjustment";
+  adjustment.hidden = true;
+  const automatic = mapPanel.element.querySelector('[data-settings-section="basemap/auto"]');
+  automatic?.prepend(adjustment);
+  retainSettingsRelease(runtime.onDetailAdjusted(({ from, to, meanFrameMs, goalMs }) => {
+    if (from === to) return;
+    const direction = to > from ? "coarser" : "finer";
+    adjustment.textContent = `Last adjustment · ${Math.abs(to - from).toFixed(2)} levels ${direction} · ${meanFrameMs.toFixed(1)} ms average / ${goalMs.toFixed(1)} ms goal`;
+    adjustment.hidden = false;
+  }));
+  retainSettingsRelease(settings.watch("map.source.basemap", () => { adjustment.hidden = true; }));
   retainSettingsRelease(connectMapDetailLog(runtime, gameLog, settings));
   retainSettingsRelease(settings.watch(MAP_SOURCE_HUD_LAYOUT_ID, value => {
     mapSourceHud?.setLayout(value === "expanded" ? "expanded" : "compact");
@@ -1170,7 +1243,7 @@ export async function createGlobeApp(
       if (!disposed) console.error("Loading the controller bindings failed.", error);
     });
   };
-  const openControllerBindings = (): void => options.overlayApiRef?.current?.openOrSelectTab("controls");
+  const openControllerBindings = (): void => overlayApiRef?.current?.openOrSelectTab("controls");
   cleanup.push(() => gamepadEditor?.destroy());
 
   const inputMethodSectionEl = rootElement.querySelector<HTMLElement>("#controlsInputMethodSection");
@@ -1258,12 +1331,12 @@ export async function createGlobeApp(
   cleanup.push(() => savedSettings.destroy());
   const browserData = createBrowserDataPanel(document);
   cleanup.push(() => browserData.destroy());
-  // The app's own files, kept by its service worker as Settings → App files asks.
-  const appFiles = keepAppFiles(settings);
-  cleanup.push(() => appFiles.dispose());
-  const appFilesSection = createAppFilesSection(appFiles, publishedVersion, ui.refresh, document);
-  cleanup.push(() => appFilesSection.destroy());
-  diagnostics.addState(async () => `App files: ${describeAppFiles(await appFiles.status())}`);
+  // The app's own files, kept by its service worker as Settings → App files asks (standalone only).
+  const appFiles = embedded ? null : keepAppFiles(settings);
+  if (appFiles) cleanup.push(() => appFiles.dispose());
+  const appFilesSection = appFiles && publishedVersion ? createAppFilesSection(appFiles, publishedVersion, ui.refresh, document) : null;
+  if (appFilesSection) cleanup.push(() => appFilesSection.destroy());
+  if (appFiles) diagnostics.addState(async () => `App files: ${describeAppFiles(await appFiles.status())}`);
   // Whether the page is cross-origin isolated, which a threaded core needs, and why not (tabs-ui/src/browser/isolation.ts).
   diagnostics.addState(() => `Isolation: ${describeIsolation(window)}`);
   // Requested and actual backend per core, from each core's own status.
@@ -1289,7 +1362,7 @@ export async function createGlobeApp(
   cleanup.push(() => bugReportPanel.destroy());
   let orbitHazeTest: ReturnType<typeof import("./testing/orbitHazeTest").mountOrbitHazeTest> | undefined;
   const testDownloads = browserReportDownloads(URL);
-  const testFeedback = createTestFeedbackPanel({ document, href: window.location.href, now: () => new Date(),
+  const testFeedback = embedded ? null : createTestFeedbackPanel({ document, href: window.location.href, now: () => new Date(),
     downloads: testDownloads, secrets: () => reportSecrets(settings), providers: {
       diagnostics: diagnosticsSource.report,
       execution: () => earthWasmCores(browser.runtime) ?? [],
@@ -1298,7 +1371,7 @@ export async function createGlobeApp(
       ...options.testProviders,
     } });
   const testSession = testFeedback?.session;
-  if (import.meta.env.DEV && testSession?.plan.id === "orbit-haze") {
+  if (!embedded && import.meta.env.DEV && testSession?.plan.id === "orbit-haze") {
     const { mountOrbitHazeTest } = await import("./testing/orbitHazeTest");
     orbitHazeTest = mountOrbitHazeTest({
       document, session: testSession, downloads: testDownloads, settings, sky: runtime.sky, view: runtime,
@@ -1311,7 +1384,7 @@ export async function createGlobeApp(
     : null;
   // Its own tab, under +, where someone looking for which version runs looks for it.
   const aboutShown = new Set<() => void>();
-  const about = createAboutPanel({ publishedVersion, site: typeof __PAGES_REPOSITORY_SLUG__ === "string" ? __PAGES_REPOSITORY_SLUG__ : undefined,
+  const about = createAboutPanel({ ...(publishedVersion ? { publishedVersion } : {}), site: !embedded && typeof __PAGES_REPOSITORY_SLUG__ === "string" && __PAGES_REPOSITORY_SLUG__ ? __PAGES_REPOSITORY_SLUG__ : undefined,
     document, fetch: window.fetch.bind(window), createAbortController: () => new AbortController(),
     externalLinkIcon: () => createExternalLinkIcon(document),
     whenShown(_element, listener) { aboutShown.add(listener); return () => { aboutShown.delete(listener); }; },
@@ -1357,7 +1430,7 @@ export async function createGlobeApp(
   const settingsSections: PanelSection[] = [
     { id: "presets", title: "Presets", element: presets.element, defaultOpen: false },
     { id: "saved-settings", title: "Saved settings", element: savedSettings.element, defaultOpen: false },
-    { id: "app-files", title: settings.getSectionTitle("settings", "app-files"), element: sectionOf("settings", "app-files", { footer: appFilesSection.element }), defaultOpen: false },
+    ...(appFilesSection ? [{ id: "app-files", title: settings.getSectionTitle("settings", "app-files"), element: sectionOf("settings", "app-files", { footer: appFilesSection.element }), defaultOpen: false }] : []),
     { id: "diagnostics", title: settings.getSectionTitle("settings", "diagnostics"), element: sectionOf("settings", "diagnostics", { footer: diagnosticsSection.element }), defaultOpen: false },
   ];
   // Renderer → Debug is about what the renderer does, so it is the Renderer tab's.
@@ -1383,9 +1456,9 @@ export async function createGlobeApp(
   const earthPanel = createEarthPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, settings, getExposure: earthExposure });
   cleanup.push(() => earthPanel.destroy());
   const skyExposure = () => { const env = runtime.sky.getEnvironment(); return env ? { ev100: env.ev100, starEv100: env.starEv100 } : null; };
-  const skyPanel = createSkyPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now, settings, getPlace: skyPlace, getExposure: skyExposure, openDateTime: () => options.overlayApiRef?.current?.openOrSelectTab("time") });
+  const skyPanel = createSkyPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now, settings, getPlace: skyPlace, getExposure: skyExposure, openDateTime: () => overlayApiRef?.current?.openOrSelectTab("time") });
   cleanup.push(() => skyPanel.destroy());
-  const dev = createEarthDevHost(window.location.search, { document, runtime, broker: browser.broker, refresh: ui.refresh }, options.devContributions);
+  const dev = createEarthDevHost(embedded ? "" : window.location.search, { document, runtime, broker: browser.broker, refresh: ui.refresh }, options.devContributions);
   cleanup.push(() => dev.dispose());
   const timePanel = createDateTimePanel({
     document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, now: Date.now,
@@ -1395,8 +1468,8 @@ export async function createGlobeApp(
   // Scenes: one mounted at a time; `?scene=<id>` loads one the app offers, else the host's initial scene.
   const appBaseUrl = new URL(import.meta.env.BASE_URL ?? "/", window.location.href).href;
   const params = new URLSearchParams(window.location.search);
-  const sphereTest = params.get("panoramaTest") === "1";
-  const requestedScene = params.get("scene") ?? options.initialScene;
+  const sphereTest = !embedded && params.get("panoramaTest") === "1";
+  const requestedScene = embedded ? options.initialScene : (params.get("scene") ?? options.initialScene);
   const sceneHost = createEarthSceneHost({
     mapImages: {
       active: () => photoLayer?.active() ?? false,
@@ -1411,7 +1484,8 @@ export async function createGlobeApp(
     layerExportPrefix: options.layerExportPrefix,
     linkExportPrefix: options.linkExportPrefix,
     startupScene: requestedScene,
-    openSettings: () => options.overlayApiRef?.current?.openOrSelectTab("panorama-settings"),
+    useBrowserHistory: !embedded,
+    openSettings: () => overlayApiRef?.current?.openOrSelectTab("panorama-settings"),
   });
   sphereViewer = sceneHost.viewer;
   // The globe's Panini warp would bend a 360° image drawn by the same camera.
@@ -1449,7 +1523,7 @@ export async function createGlobeApp(
       chip.title = "Camera recorder status. Click to open the Record tab.";
       chip.setAttribute("aria-live", "polite");
       chip.addEventListener("click", () => {
-        options.overlayApiRef?.current?.openOrSelectTab(RECORD_TAB_ID);
+        overlayApiRef?.current?.openOrSelectTab(RECORD_TAB_ID);
       });
       if (mapSourceSlot && mapSourceSlot.parentElement === hudBar.element) {
         hudBar.element.insertBefore(chip, mapSourceSlot);
@@ -1521,11 +1595,12 @@ export async function createGlobeApp(
           return () => { runtime.scene.onAfterRenderObservable.remove(observer); };
         },
       },
-      overlay: () => options.overlayApiRef?.current ?? null,
-      googleApiKey: () => options.googleApiKey?.trim() || null,
+      overlay: () => overlayApiRef?.current ?? null,
+      googleApiKey: () => providerCredential ? null : (options.googleApiKey?.trim() || null),
       agent: { settings, runtime, diagnostics, recorder: cameraRecorder.agent },
     },
     load: () => liveShareFeature.load(),
+    followLocationHash: !embedded,
   });
   cleanup.push(() => liveShare.dispose());
   hostTabs.push({ id: "host:share", label: "Share", element: liveShare.element });
@@ -1588,8 +1663,8 @@ export async function createGlobeApp(
       }
       return { activeFovDeg, viewportAspect, overrideReason };
     },
-    openSky: () => options.overlayApiRef?.current?.openOrSelectTab("sky"),
-    openControls: () => options.overlayApiRef?.current?.openOrSelectTab("controls"),
+    openSky: () => overlayApiRef?.current?.openOrSelectTab("sky"),
+    openControls: () => overlayApiRef?.current?.openOrSelectTab("controls"),
   });
   cleanup.push(() => cameraPanel.destroy());
   // Image tabs: rectangle images opened from a window's +, drawn after the world on their tab's body.
@@ -1629,7 +1704,7 @@ export async function createGlobeApp(
     navigation: sceneHost.navigation, input: sceneHost.input, viewerSettings: sceneHost.viewerSettings,
     onMap: () => !browser.immersive.presenting && sceneHost.viewer.status().phase === "overview",
     reveal() {
-      const overlay = options.overlayApiRef?.current;
+      const overlay = overlayApiRef?.current;
       const workspace = overlay?.workspace.getSnapshot();
       if (!overlay || !workspace?.compact) return;
       for (const side of ["primary", "secondary"] as const) {
@@ -1644,7 +1719,7 @@ export async function createGlobeApp(
   const sceneHud = mapSourceSlot ? createSceneHud({ controller: scenes, container: mapSourceSlot, mapSource: mapSourceHud?.element, createExternalLinkIcon }) : null;
   cleanup.push(() => sceneHud?.destroy());
   if (requestedScene) void scenes.load(requestedScene, { exampleId: true });
-  if (sphereTest) {
+  if (sphereTest && publishedVersion) {
     window.__fossEarthPanoramaTest = {
       runtime,
       scenes,
@@ -1656,7 +1731,7 @@ export async function createGlobeApp(
       publishedVersion,
       headset: sceneHost.headset,
       // Image tabs, their window workspace and the shared pools they charge.
-      images: { host: imageTabs, photos, broker: browser.broker, get overlay() { return options.overlayApiRef?.current ?? null; },
+      images: { host: imageTabs, photos, broker: browser.broker, get overlay() { return overlayApiRef?.current ?? null; },
         draw: () => readSurface?.() ?? null },
       terrainDecode: () => browser.bindings.terrainDecodeStats(),
       wasmCores: () => earthWasmCores(browser.runtime) ?? [],
@@ -1856,7 +1931,7 @@ export async function createGlobeApp(
     bugReportTab: bugReportPanel.element,
     testFeedbackTab: orbitHazeTest?.element ?? testFeedback?.element,
     testFeedback: testFeedback?.session ?? undefined,
-    accountTab: account.panel,
+    accountTab: account?.panel,
     browserDataTab: browserData.element,
     onBugReportShow: () => bugReportPanel.show(),
     mapTab: overviewMap.element,
@@ -1878,6 +1953,7 @@ export async function createGlobeApp(
     scenes,
     hostTabs,
     googleMapsApiKey() {
+      if (providerCredential) return null;
       const saved = settings.get("map.source.googleKey");
       return options.googleApiKey?.trim() || (typeof saved === "string" ? saved.trim() : "") || null;
     },

@@ -74,6 +74,8 @@ export interface EarthSceneHostOptions {
   linkExportPrefix?: string;
   /** The route's automatic startup scene, for restoring this tab's view. */
   startupScene?: string;
+  /** False in embedded hosts that own browser history and query parameters. Defaults to true. */
+  useBrowserHistory?: boolean;
 }
 
 /** The pose editor: only on a pose editing page, which a dev page fetches while idle. */
@@ -313,7 +315,11 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
       minimumOverviewPreparationRadiusMeters: () => settings.get<number>("scene.overview.minimumPreparationRadius") }, canvas, viewer);
     // Viewer releases navigation before the geographic host restores its configured FOV.
     const sceneWorld = world;
-    const history = createBrowserSceneHistory(window), sessionId = randomId();
+    const useBrowserHistory = options.useBrowserHistory !== false;
+    const history = useBrowserHistory
+      ? createBrowserSceneHistory(window)
+      : { record() {}, subscribe: () => () => {} };
+    const sessionId = randomId();
     let resumedGlobe = false;
     let startupLoad = Boolean(options.startupScene);
     const controller = createSceneController({ examples: options.examples, baseUrl: options.baseUrl, canvas, mapImages: options.mapImages,
@@ -381,7 +387,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
         element: parameter.element, destroy() { attemptEarthCleanup([() => parameter.destroy(),
           () => { if (section === "saved") savedSection.destroy(); }], "Scene parameter section cleanup failed."); } };
     });
-    const arrangeLayers = import.meta.env.MODE !== "test" && (import.meta.env.DEV || poseEditEnabled(window.location.search));
+    const arrangeLayers = import.meta.env.MODE !== "test" && (import.meta.env.DEV || (useBrowserHistory && poseEditEnabled(window.location.search)));
     const layerArrangement = arrangeLayers ? createLayerOverrides({
       baseUrl: options.baseUrl, controller, persist: true, exportPrefix: options.layerExportPrefix,
       storage: openLayerStorage(window),
@@ -454,7 +460,7 @@ export function createEarthSceneHost(options: EarthSceneHostOptions) {
       }, externalLinkIcon: ui.externalLinkIcon, openSettings: options.openSettings, helpTooltip: ui.helpTooltip, iconButton: ui.iconButton });
     cleanup.push(() => tabs.destroy());
     if (import.meta.env.MODE !== "test") {
-      const editing = poseEditEnabled(window.location.search);
+      const editing = useBrowserHistory && poseEditEnabled(window.location.search);
       const overrides = createPoseOverrides({
         baseUrl: options.baseUrl,
         controller,

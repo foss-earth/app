@@ -9,7 +9,7 @@ import { createGameLog } from "../app/shellCompatibility";
 import { WindowOverlay } from "./WindowOverlay";
 import type { WindowOverlayHandle } from "./WindowOverlay";
 
-it.each([390, 1280])("reveals new errors in Log, including one before the tabs mount, at %i px", async width => {
+it.each([390, 1280])("reveals startup errors, then flags new errors without replacing the selected panel at %i px", async width => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   const host = document.createElement("div"); document.body.append(host);
@@ -35,7 +35,11 @@ it.each([390, 1280])("reveals new errors in Log, including one before the tabs m
     expect(showingLog()).toBe(false);
     const task = log.print({ text: "Loading", tone: "progress" });
     await act(async () => task.update({ text: "Loading failed", tone: "error" }));
-    expect(showingLog()).toBe(true);
+    expect(showingLog()).toBe(false);
+    expect(areaTab.isConnected).toBe(true);
+    expect(host.querySelector('[data-tab-id="log"]')?.textContent).toContain("!");
+    await act(async () => overlayApiRef.current!.openOrSelectTab("log"));
+    expect(log.element.textContent).toContain("Loading failed");
     await act(async () => { log.print({ text: "Another error", tone: "error" }); });
     expect(showingLog()).toBe(true);
     expect(host.querySelectorAll('[data-tab-id="log"]')).toHaveLength(1);

@@ -22,6 +22,8 @@ export interface LiveShare {
 export interface LiveShareOptions {
   app: Omit<ShareApp, "sceneTracker">;
   load(): Promise<typeof import("./feature")>;
+  /** False in embedded hosts that own the page URL hash. Defaults to true. */
+  followLocationHash?: boolean;
 }
 
 function hostedBeforeReload(window: Window): boolean {
@@ -56,20 +58,23 @@ export function createLiveShare(options: LiveShareOptions): LiveShare {
     if (!disposed) element.replaceChildren(note(`Sharing could not load. ${error instanceof Error ? error.message : String(error)}`));
     return null;
   });
+  const followLocationHash = options.followLocationHash !== false;
   const follow = (): void => {
     const invite = readShareInvite(window.location.hash);
     if (invite) void mount().then(share => share?.controller.join(invite));
   };
-  window.addEventListener("hashchange", follow);
-  if (readShareInvite(window.location.hash)) follow();
-  else if (hostedBeforeReload(window)) void mount().then(share => share?.controller.host());
+  if (followLocationHash) {
+    window.addEventListener("hashchange", follow);
+    if (readShareInvite(window.location.hash)) follow();
+    else if (hostedBeforeReload(window)) void mount().then(share => share?.controller.host());
+  }
   return {
     element,
     shown() { void mount(); },
     dispose() {
       if (disposed) return;
       disposed = true;
-      window.removeEventListener("hashchange", follow);
+      if (followLocationHash) window.removeEventListener("hashchange", follow);
       sceneTracker.dispose();
       mounted?.dispose();
       mounted = null;
