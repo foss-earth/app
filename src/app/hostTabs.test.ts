@@ -37,4 +37,14 @@ describe("host window tab configuration", () => {
       expect(child.element.parentElement).toBe(parent.element);
     }
   });
+  it("preserves valid reactive labelSource and rejects invalid ones", () => {
+    const root = document.createElement("main");
+    const labelSource = { getSnapshot: () => "121 House Court", subscribe: () => () => {} };
+    const tabs = validateHostTabs([{ ...valid(), labelSource }], root);
+    expect(tabs[0].labelSource).toBe(labelSource);
+    expect(() => validateHostTabs([{
+      ...valid(),
+      labelSource: { getSnapshot: () => "Bad" } as unknown as NonNullable<GlobeAppHostTab["labelSource"]>,
+    }], root)).toThrow(/labelSource/);
+  });
 });

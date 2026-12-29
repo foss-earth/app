@@ -88,15 +88,30 @@ export function GlobeOverlay({
   const readAvailability = useCallback(() => activeHostTabs
     .map(tab => tab.availability?.getSnapshot() === false ? "0" : "1").join(""), [activeHostTabs]);
   const availability = useSyncExternalStore(subscribeAvailability, readAvailability, readAvailability);
+  const subscribeLabels = useCallback((listener: () => void) => {
+    const sources = new Set(activeHostTabs.map(tab => tab.labelSource));
+    const releases = Array.from(sources, source => source?.subscribe(listener));
+    return () => { for (const release of releases) release?.(); };
+  }, [activeHostTabs]);
+  const readLabels = useCallback(() => JSON.stringify(activeHostTabs.map(tab => {
+    const raw = tab.labelSource?.getSnapshot();
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    return trimmed || tab.label;
+  })), [activeHostTabs]);
+  const labelSnapshot = useSyncExternalStore(subscribeLabels, readLabels, readLabels);
+  const resolvedLabels = useMemo<string[]>(() => JSON.parse(labelSnapshot) as string[], [labelSnapshot]);
   const tabs = useMemo(() => [
     ...activeHostTabs.map(({ id, label, conflictGroup, pickerGroup }, index) => ({
       available: availability[index] === "1",
-      id, label, ...(conflictGroup ? { conflictGroup } : {}), ...(pickerGroup ? { pickerGroup } : {}),
+      id,
+      label: resolvedLabels[index] || label,
+      ...(conflictGroup ? { conflictGroup } : {}),
+      ...(pickerGroup ? { pickerGroup } : {}),
     })),
     ...(!app ? STARTING_TABS : []),
     ...(app?.devTab ? [{ id: "dev" as const, label: app.devTab.title }] : []),
     ...(images ? imageTabDefinitions(documents) : []),
-  ], [activeHostTabs, availability, app, images, documents]);
+  ], [activeHostTabs, availability, resolvedLabels, app, images, documents]);
 
   // Notify workspace hosts once WindowOverlay has published its imperative handle.
   useLayoutEffect(() => {
