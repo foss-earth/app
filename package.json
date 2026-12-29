@@ -9,6 +9,7 @@
     "./runtime": "./src/runtime/index.ts",
     "./shell": "./src/shell/index.ts",
     "./workspace": "./src/shell/mountWorkspace.tsx",
+    "./photo-projection": "./src/app/addImage/photoProjection.ts",
     "./input": "./src/input/public.ts",
     "./input-mode.css": "./src/styles/input-mode.css",
     "./immersive": "./src/compat/immersive.ts",

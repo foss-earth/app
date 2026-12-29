@@ -77,6 +77,7 @@ export function createGlobePhotos(ports: PhotoPorts) {
   }
   function unavailable(message: string) { publish(message); return false; }
   const onMap = () => !disposed && !active && ports.onMap() && !runtime.getNavigationState();
+  const cameraFrame = () => !disposed && ports.onMap() && !runtime.getPresentationView() ? renderer.cameraFrame() : null;
   const resolve = (place: PhotoPlacement) => resolvePhotoPose(place,
     () => runtime.surface.sample(place.latitudeDeg, place.longitudeDeg)?.heightMeters ?? null);
   function show(id: string) {
@@ -208,7 +209,7 @@ export function createGlobePhotos(ports: PhotoPorts) {
       }
     }
     if (onMap()) refreshGround();
-    const frame = ports.onMap() && !runtime.getPresentationView() ? renderer.cameraFrame() : null;
+    const frame = cameraFrame();
     const settings = ports.viewerSettings();
     for (const [id, entry] of entries) {
       const source = images.texture(id);
@@ -225,7 +226,7 @@ export function createGlobePhotos(ports: PhotoPorts) {
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    place, remove, show, enter, pick, hover,
+    place, remove, show, enter, pick, hover, cameraFrame,
     active: () => !!active,
     exit: () => active?.view.exit(),
     fit: () => active?.view.fit(),
