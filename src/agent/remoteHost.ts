@@ -523,6 +523,15 @@ export function createRemoteAgentHost(options: RemoteAgentHostOptions): RemoteAg
     },
     async enable() {
       if (disposed || enabled) return;
+      // A pairing code is only useful if this tab can open an encrypted channel.
+      if (!network.crypto?.subtle) {
+        enabled = true;
+        pairingCode = null;
+        connectionState = "waiting";
+        problem = "Agent control needs browser encryption. Open the map over HTTPS or localhost, then enable Visible again.";
+        emit();
+        return;
+      }
       frameCache ??= createLastFrameCache(app.runtime.engine, window.document);
       const code = newPairingCode(network.crypto);
       await startListening(code);

@@ -134,6 +134,7 @@ export interface WindowOverlayProps<TabId extends string = never> {
   interfaceLead?: HTMLElement;
   /** Place-lookup limits, drawn under the Location form. */
   locationSearchSection?: PanelSection;
+  locationLead?: HTMLElement;
   /** Adds the Map tab: a flat top-down view of the camera, from `createOverviewMap`. */
   mapTab?: HTMLElement;
   /** Adds the Basemap tab showing this element, from `createMapSourcePanel`. */
@@ -209,7 +210,7 @@ export interface WindowOverlayProps<TabId extends string = never> {
 export function WindowOverlay<TabId extends string = never>({
   getViewState, setViewState, additionalTabs = [], renderAdditionalTab, renderJoinedTabs,
   searchEntries = [],
-  controlsSections, interfaceSections, interfaceLead, settingsSections, wasmSections, locationSearchSection,
+  controlsSections, interfaceSections, interfaceLead, settingsSections, wasmSections, locationSearchSection, locationLead,
   mapTab, basemapTab, layersTab, oceanTab, areaTab, rendererTab, cameraTab, earthTab, skyTab, timeTab, scenesTab, headsetTab, aboutTab, bugReportTab, testFeedbackTab, accountTab, browserDataTab,
   onBugReportShow, sphereTabs, leavePhoto, locationSearchProvider, onDeviceLocation,
   enableAirportPresets = false, locationContribution, locationHostDataCodec,
@@ -429,7 +430,10 @@ export function WindowOverlay<TabId extends string = never>({
   const existingSectionNames = new Set(sectionSearchEntries.map(entry => `${entry.tabId}/${entry.title.toLocaleLowerCase()}`));
   const allSearchEntries = [...searchEntries, ...registeredSearchEntries, ...sectionSearchEntries,
     ...registrySectionSearchEntries.filter(entry => !existingSectionNames.has(`${entry.tabId}/${entry.title.toLocaleLowerCase()}`))];
-  const restorable = new Set(tabDefinitions.filter(tab => !SPHERE_ONLY.has(tab.id) && tab.available !== false).map(tab => tab.id));
+  // A registered host may need to restore its selection asynchronously. Keep
+  // those dock positions even when its picker entries are temporarily hidden.
+  const restorable = new Set(tabDefinitions.filter(tab => !SPHERE_ONLY.has(tab.id)
+    && (tab.available !== false || tab.id.startsWith("host:"))).map(tab => tab.id));
   const { geometry, layout } = useMemo(() => createLogLayout(settings, window), [settings]);
   // A separate log can use spare space. Its preferred size never resizes the windows.
   const logSize = useMemo<WindowOverlayLogSize>(() => ({
@@ -486,6 +490,7 @@ export function WindowOverlay<TabId extends string = never>({
         return <>{extra}{save}</>;
       }
       return <>
+        {locationLead && <AdoptedElement element={locationLead} />}
         <LocationPanel initialLocation={currentLocation(getViewState)} getCurrentLocation={getViewState} onApply={setViewState}
           deviceLocation={deviceLocation} onDeviceLocation={onDeviceLocation}
           showCoordinates={!readoutShown} altitudeReference={altitudeReference}

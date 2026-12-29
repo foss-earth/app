@@ -39,6 +39,8 @@ export interface MountGlobeWorkspaceOptions {
   embedded?: boolean;
   /** Host-owned tabs mounted in the same native workspace ahead of 3D. */
   hostTabs?: readonly GlobeAppHostTab[];
+  /** Optional host-owned controls above the native Location form. */
+  locationLead?: HTMLElement;
   /** Supply embedded account details from the host without a second authentication client. */
   accountTab?: HTMLElement;
   /** Initial camera position shown in Location before 3D or a pre-3D globe attaches. */
@@ -227,6 +229,7 @@ export function mountGlobeWorkspace(
         app={attachedApp}
         overlayApi={overlayApiRef}
         hostTabs={hostTabs}
+        locationLead={options.locationLead}
         accountTab={options.accountTab}
         pre3dView={pre3dView}
         onLocationApply={handleLocationApply}

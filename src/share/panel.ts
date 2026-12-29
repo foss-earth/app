@@ -70,6 +70,7 @@ export function guestLine(state: ShareState): string {
 /** What the remote agent control status line says. */
 export function agentLine(state: RemoteAgentState): string {
   if (!state.enabled) return "Hidden. Agents cannot see or control this tab.";
+  if (!state.pairingCode && state.problem) return state.problem;
   if (state.connection === "waiting") return `Reconnecting. ${state.problem ?? ""}`.trim();
   if (state.connection !== "open") return "Connecting…";
   if (state.pendingCount > 0) return "Approval requested. Check the popup.";
@@ -338,7 +339,7 @@ export function createSharePanel(
       const agentState = agent.state();
       checkChoice(agentVisibility, AGENT_VISIBILITY_NAME, agentState.enabled ? "visible" : "off");
       agentStatus.textContent = agentLine(agentState);
-      agentCodeRow.hidden = !agentState.enabled || !agentState.pairingCode;
+      agentCodeRow.hidden = agentState.connection !== "open" || !agentState.pairingCode;
       if (agentCodeInput.value !== (agentState.pairingCode ?? "")) {
         agentCodeInput.value = agentState.pairingCode ?? "";
         agentNote.textContent = "";

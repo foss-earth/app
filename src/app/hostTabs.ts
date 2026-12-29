@@ -8,6 +8,11 @@ export interface GlobeAppHostTab {
   pickerGroup?: string;
   /** Tabs in the same group replace one another across both docks. */
   conflictGroup?: string;
+  /** Contextual choices can follow the host's selection without rebuilding the globe. */
+  availability?: {
+    getSnapshot(): boolean;
+    subscribe(listener: () => void): () => void;
+  };
 }
 
 /** Snapshot configuration before startup; never adopt or mutate a host's element here. */
@@ -34,6 +39,7 @@ export function validateHostTabs(
     const pickerGroup = tab.pickerGroup?.trim();
     return Object.freeze({
       id: tab.id, label: tab.label.trim(), element: tab.element,
+      ...(tab.availability ? { availability: tab.availability } : {}),
       ...(group ? { conflictGroup: group } : {}),
       ...(pickerGroup ? { pickerGroup } : {}),
     });

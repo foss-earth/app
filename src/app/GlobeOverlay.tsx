@@ -25,6 +25,7 @@ export interface GlobeOverlayProps {
   overlayApi: { current: WindowOverlayHandle<AppTabId> | null };
   /** Host tabs supplied ahead of 3D; once `app` attaches, `app.hostTabs` takes over. */
   hostTabs?: readonly GlobeAppHostTab[];
+  locationLead?: HTMLElement;
   accountTab?: HTMLElement;
   /** View bridge used before `app` attaches (e.g., saved camera or lightweight stage-3 globe). */
   pre3dView?: GlobeWorkspaceViewBridge;
@@ -55,6 +56,7 @@ export function GlobeOverlay({
   app,
   overlayApi,
   hostTabs: pre3dHostTabs,
+  locationLead,
   accountTab,
   pre3dView,
   onLocationApply,
@@ -78,14 +80,23 @@ export function GlobeOverlay({
     FALSE_SNAPSHOT,
   );
   const activeHostTabs = app?.hostTabs ?? pre3dHostTabs ?? [];
+  const subscribeAvailability = useCallback((listener: () => void) => {
+    const sources = new Set(activeHostTabs.map(tab => tab.availability));
+    const releases = Array.from(sources, source => source?.subscribe(listener));
+    return () => { for (const release of releases) release?.(); };
+  }, [activeHostTabs]);
+  const readAvailability = useCallback(() => activeHostTabs
+    .map(tab => tab.availability?.getSnapshot() === false ? "0" : "1").join(""), [activeHostTabs]);
+  const availability = useSyncExternalStore(subscribeAvailability, readAvailability, readAvailability);
   const tabs = useMemo(() => [
-    ...activeHostTabs.map(({ id, label, conflictGroup, pickerGroup }) => ({
+    ...activeHostTabs.map(({ id, label, conflictGroup, pickerGroup }, index) => ({
+      available: availability[index] === "1",
       id, label, ...(conflictGroup ? { conflictGroup } : {}), ...(pickerGroup ? { pickerGroup } : {}),
     })),
     ...(!app ? STARTING_TABS : []),
     ...(app?.devTab ? [{ id: "dev" as const, label: app.devTab.title }] : []),
     ...(images ? imageTabDefinitions(documents) : []),
-  ], [activeHostTabs, app, images, documents]);
+  ], [activeHostTabs, availability, app, images, documents]);
 
   // Notify workspace hosts once WindowOverlay has published its imperative handle.
   useLayoutEffect(() => {
@@ -157,6 +168,7 @@ export function GlobeOverlay({
     interfaceSections={app?.interfaceSections}
     interfaceLead={app?.interfaceLead}
     locationSearchSection={app?.locationSearchSection}
+    locationLead={locationLead}
     settingsSections={app?.settingsSections}
     wasmSections={app?.wasmSections}
     mapTab={app?.mapTab}

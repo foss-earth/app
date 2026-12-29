@@ -239,6 +239,16 @@ every other host tab's content. Create and wire it before mounting; metadata is
 snapshotted at startup. The shared tabs move the original element, preserving
 its state and listeners when closed and reopened.
 
+For commands that depend on the selected object, pass an optional
+`availability` store on each host tab. Its `getSnapshot()` returns a boolean
+and `subscribe(listener)` returns an unsubscribe function. A change updates
+the New tab picker without remounting the globe. A host can also pass a
+separate `locationLead` element to `mountGlobeWorkspace` to place shortcuts
+above the native Location form.
+
+Agent control requires Web Crypto. Use HTTPS or localhost. The Share tab
+shows a usable code once the encrypted listener is ready.
+
 The app owns URL and saved-setting policy, page identity, browser ports, example
 content and feature composition. The libraries own the rest:
 
