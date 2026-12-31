@@ -15,6 +15,7 @@ import {
 import { createGmocLayer, type GmocLayerHandle } from "@foss-earth/gmoc/render";
 import { createGmocPanel } from "@foss-earth/gmoc/panel";
 import "@foss-earth/gmoc/panel.css";
+import { PANINI_VERTEX_GLSL, PANINI_VERTEX_WGSL, paniniVertexUniforms } from "@foss-earth/renderer/babylon";
 import type { SettingsRegistry } from "@g-ai/tabs-ui/settings";
 import type { GmocHostPorts } from "./index";
 
@@ -87,6 +88,11 @@ export function mountGmocFeature(
     parent: runtime.getWorldRoot?.() ?? null,
     initialState,
     profiler: runtime.frameProfile?.profiler ?? null,
+    panini: {
+      vertexGlsl: PANINI_VERTEX_GLSL,
+      vertexWgsl: PANINI_VERTEX_WGSL,
+      getUniforms: paniniVertexUniforms,
+    },
     requestRender: () => runtime.requestRender(),
     onContinuousChange: active => ports.setContinuous(active),
     onManifestLoaded: () => panel.sync(),
