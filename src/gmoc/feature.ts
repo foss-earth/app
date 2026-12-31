@@ -4,6 +4,7 @@
  */
 import {
   GMOC_SETTING_IDS,
+  GMOC_PRESETS,
   defaultGmocState,
   type GmocColorBy,
   type GmocDensityTier,
@@ -76,6 +77,11 @@ export function mountGmocFeature(
   let syncingSettings = false;
 
   const initialState = readStateFromSettings(settings);
+  const url = new URL(ports.document.URL);
+  if (url.searchParams.get("launch") === "gmoc" && !url.searchParams.has("scene") && !url.hash) {
+    const global = GMOC_PRESETS.find(preset => preset.id === "global-perpetual-ocean");
+    if (global) ports.setViewState(global.camera);
+  }
   const layer = createGmocLayer({
     scene: runtime.scene,
     parent: runtime.getWorldRoot?.() ?? null,

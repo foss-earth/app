@@ -11,6 +11,10 @@ The landing page is in
 assembles this application's compiled build at `/app/`. Known application UX
 follow-ups are in [the TODO list](docs/todo.md).
 
+[Open GMOC](https://foss-earth.github.io/GMOC/) shows the global ocean
+currents and selects the GMOC tab. On a phone, tap the collapsed tab to show
+its controls. The ordinary globe loads the ocean layer on demand.
+
 Open **+ → Browser data** to review clearing this site's saved settings, window
 layout, stored media and app caches, then reload. **Keep API keys** starts checked;
 uncheck it to remove the saved Google Maps and CARTO keys too. The review runs
@@ -39,7 +43,7 @@ Clone the Earth repositories side by side in a `foss-earth` folder, with
 foss-earth/
   app/  ui/  images/  weather/  about/  dev/  renderer/  sky/  toolbar/
   cubemap/  equirectangular/  tiled-cubemap/  preview-sheets/  engine/  360/
-  scenes/  browser-testing/
+  scenes/  browser-testing/  GMOC/
 Felipegalind0/
   gamepad-tools/
 ```
