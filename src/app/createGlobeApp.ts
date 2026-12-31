@@ -127,6 +127,7 @@ import { randomId } from "./randomId";
 import { createEarthSceneHost } from "./sceneHost";
 import { createLiveShare } from "../share";
 import { createCameraRecorder, RECORD_TAB_ID, type RecorderHudStatus } from "../record";
+import { createGmocHost, GMOC_TAB_ID } from "../gmoc";
 import { createHeadsetPanel } from "./immersive/headsetPanel";
 import { createCameraPanel } from "./cameraPanel";
 import type { HeadsetSession } from "./immersive/headsetSession";
@@ -333,6 +334,14 @@ const cameraRecorderFeature = defineLazyFeature({
   prefetch: "intent",
   tabs: ["host:record"],
   load: () => import("../record/feature"),
+});
+/** Multi-depth 3D GMOC / AMOC ocean currents (@foss-earth/gmoc), fetched strictly on demand when the GMOC tab opens or gmoc.enabled=1. */
+const gmocFeature = defineLazyFeature({
+  id: "gmoc",
+  label: "GMOC ocean currents",
+  prefetch: "intent",
+  tabs: [GMOC_TAB_ID],
+  load: () => import("../gmoc/feature"),
 });
 /** The site's GitHub repository, whose latest deploy About names. */
 
@@ -1603,6 +1612,30 @@ export async function createGlobeApp(
     followLocationHash: !embedded,
   });
   cleanup.push(() => liveShare.dispose());
+  // GMOC: lazy 3D multi-depth ocean currents tab (0 KB JS & 0 KB data while disabled).
+  let gmocContinuousHeld = false;
+  const setGmocContinuous = (active: boolean): void => {
+    if (active === gmocContinuousHeld) return;
+    gmocContinuousHeld = active;
+    if (active) browser.composition.scheduler.beginContinuous();
+    else browser.composition.scheduler.endContinuous();
+  };
+  const gmoc = createGmocHost({
+    ports: {
+      document,
+      runtime,
+      settings,
+      setContinuous: setGmocContinuous,
+      setViewState: partial => runtime.setViewState(partial),
+      onError: text => { gameLog.print({ text, tone: "error" }); },
+    },
+    load: () => gmocFeature.load(),
+  });
+  cleanup.push(() => {
+    gmoc.dispose();
+    setGmocContinuous(false);
+  });
+  hostTabs.push({ id: GMOC_TAB_ID, label: "GMOC", element: gmoc.element });
   hostTabs.push({ id: "host:share", label: "Share", element: liveShare.element });
   hostTabs.push({ id: RECORD_TAB_ID, label: "Record", element: cameraRecorder.element });
   const scenesPanel = sceneHost.panel;
@@ -1911,7 +1944,7 @@ export async function createGlobeApp(
 
   // The dev agent page is a separate module. It reads this, and only while Vite is serving.
   if (import.meta.env.DEV) {
-    const agentHost = { settings, runtime, diagnostics, recorder: cameraRecorder.agent };
+    const agentHost = { settings, runtime, diagnostics, recorder: cameraRecorder.agent, gmoc };
     const agentRoot = globalThis as { __fossEarthAgentHost?: typeof agentHost };
     agentRoot.__fossEarthAgentHost = agentHost;
     cleanup.push(() => { if (agentRoot.__fossEarthAgentHost === agentHost) delete agentRoot.__fossEarthAgentHost; });
@@ -1963,6 +1996,7 @@ export async function createGlobeApp(
       if (tabId === "controls" && visible) showGamepadEditor();
       if (tabId === "host:share" && visible) liveShare.shown();
       if (tabId === RECORD_TAB_ID && visible) cameraRecorder.shown();
+      if (tabId === GMOC_TAB_ID && visible) gmoc.shown();
       if (tabId === "scenes") scenesPanel.setShown(visible);
       if (tabId === "about" && visible) for (const listener of [...aboutShown]) listener();
       if (tabId === "location") {

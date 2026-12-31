@@ -23,6 +23,7 @@ export function requestOwner(url: string, page: string): string | null {
   if (parsed.hostname === "s3.amazonaws.com" && parsed.pathname.startsWith("/elevation-tiles-prod/")) return "map/terrain";
   for (const [host, owner] of REQUEST_HOSTS) if (host.test(parsed.hostname)) return owner;
   if (parsed.origin !== new URL(page).origin) return null;
+  if (parsed.pathname.includes("/gmoc-data/") || parsed.pathname.endsWith(".gmocpack")) return "gmoc/ocean data";
   if (parsed.pathname.includes("/panorama-scenes/") || parsed.pathname.includes("/examples/")) return "panoramas";
   return "app files";
 }
@@ -70,6 +71,7 @@ export function gpuMemoryOwner(name: string): string | null {
   if (name.startsWith("sky-")) return `sky/${name.slice(4).replace(/-/g, " ")}`;
   if (name.startsWith("light-points")) return "sky/light points";
   if (name.startsWith("sphere-") || name.startsWith("preview-sheet")) return "panoramas";
+  if (name.startsWith("gmoc-")) return "gmoc";
   if (name.startsWith("orbit-compass")) return "interface/compass";
   // Map tiles are uploaded under their URL, sphere images under "asset/record".
   if (/^https?:\/\//.test(name)) return "map/imagery";

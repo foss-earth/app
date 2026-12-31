@@ -12,6 +12,7 @@ import { localSource } from './vite/localSource.ts'
 import { poseSave } from './vite/poseSave.ts'
 import { agentBridge } from './vite/agentBridge.ts'
 import { shareRelay } from './vite/shareRelay.ts'
+import { gmocData } from './vite/gmocData.ts'
 import { DEFAULT_TILE_URLS, preconnect } from './vite/preconnect.ts'
 import { babylonBarrels, babylonShaderChunks } from '@foss-earth/renderer/vite'
 import { bootTerminal, browserRecovery, testPlans } from '@g-ai/tabs-ui/vite'
@@ -68,6 +69,8 @@ export default defineConfig({
   plugins: [crossOriginIsolation(), networkHttps(), bootTerminal({ title: 'FOSS Earth' }), browserRecovery({ appId: 'foss-earth' }), localSource(), react(), babylonBarrels(), babylonShaderChunks(), lazyFeatures(), appFiles(), builtFrom(), poseSave(), agentBridge(), headsetEmulator(),
     // The Share tab's relay, on the dev and preview servers: it passes encrypted frames between the pages in a share.
     shareRelay(),
+    // Serves @foss-earth/gmoc static .gmocpack archives with HTTP 206 Partial Content Range support (never precached by SW).
+    gmocData(),
     // npm run dev only: /app/test/<name> opens the Test tab with build/test-plans/<name>.json (docs/docs/test-feedback.md).
     testPlans(),
     // First in <head>: open the default maps' tile connections while the modules download.

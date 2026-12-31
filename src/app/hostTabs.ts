@@ -26,7 +26,7 @@ export function validateHostTabs(
   root: HTMLElement,
   adoptedContainer?: HTMLElement | null,
 ): readonly GlobeAppHostTab[] {
-  const ids = new Set<string>(["host:navigation", "host:share", "host:record"]), elements = new Set<HTMLElement>();
+  const ids = new Set<string>(["host:navigation", "host:share", "host:record", "host:gmoc"]), elements = new Set<HTMLElement>();
   const ElementClass = root.ownerDocument.defaultView?.HTMLElement;
   return Object.freeze((tabs ?? []).map(tab => {
     if (!tab || typeof tab.id !== "string" || !/^host:[A-Za-z0-9][A-Za-z0-9._-]*$/.test(tab.id)) throw new Error("Host tab IDs must use host: followed by a nonempty letters/digits/dots/hyphens/underscores name.");

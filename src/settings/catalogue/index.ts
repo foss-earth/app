@@ -20,6 +20,7 @@ import { TILED_CUBEMAP_PARAMETERS, keptGpuDefault } from "@foss-earth/sphere-til
 import { PREVIEW_SHEETS_PARAMETERS } from "@foss-earth/preview-sheets/settings";
 import { EARTH_TAB, SKY_PARAMETERS, SKY_SECTION_TITLES, SKY_TAB, TIME_TAB } from "@foss-earth/sky/settings";
 import { WEATHER_PARAMETERS, WEATHER_SECTION_TITLES } from "@foss-earth/weather/settings";
+import { GMOC_PARAMETERS, GMOC_SECTION_TITLES } from "@foss-earth/gmoc/settings";
 export { BASEMAP_TAB, CONTROLS_TAB, EARTH_TAB, INTERFACE_TAB, LAYERS_TAB, MAP_TAB, OCEAN_TAB, SPHERE_SETTINGS_TAB, SPHERE_TAB, RENDERER_TAB, SCENES_TAB, SETTINGS_TAB, SKY_TAB, TIME_TAB, PERFORMANCE_HUD_METRICS, TOOLBAR_BUTTONS };
 export { SKY_MODELS, VIEWPOINT_SURFACE_LIGHTING_CHOICE, type SkyModel } from "@foss-earth/sky/settings";
 export { POSITION_ALTITUDE_ID, POSITION_ALTITUDE_UNIT_ID, POSITION_COORDINATE_LABELS_ID, POSITION_SEA_LEVEL_GRID_ID, TOOLBAR_EDIT_PRIORITIES_ID, TOOLBAR_PRIORITIES, toolbarPriorityParameterId } from "./interface";
@@ -38,6 +39,8 @@ export const FOSS_EARTH_PARAMETERS: readonly ParameterSpec[] = [
   ...createImageResourceParameters({ keptGpuDefault }), ...TILED_CUBEMAP_PARAMETERS, ...PREVIEW_SHEETS_PARAMETERS,
   // Drawn only by hosts with a Weather tab; every default is off.
   ...WEATHER_PARAMETERS,
+  // Lazy GMOC ocean currents tab; default disabled (0 KB JS / 0 KB ocean data at startup).
+  ...GMOC_PARAMETERS,
 ];
 
 export const FOSS_EARTH_SECTION_TITLES: ReadonlyArray<readonly [string, string, string]> = [
@@ -86,6 +89,7 @@ export const FOSS_EARTH_SECTION_TITLES: ReadonlyArray<readonly [string, string, 
   [SCENES_TAB, "tiles", "Tiled images"],
   ...SKY_SECTION_TITLES,
   ...WEATHER_SECTION_TITLES,
+  ...GMOC_SECTION_TITLES,
 ];
 
 /** The host supplies storage; shared migrations contain the legacy interpretations. */

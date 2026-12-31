@@ -21,7 +21,7 @@ import type { ViewerTabs as SphereTabs, ViewerTabsSnapshot as SphereTabsSnapshot
 type SectionTabId = "controls" | "interface" | "settings" | "wasm";
 type ElementTabId = "map" | "basemap" | "layers" | "ocean" | "area" | "renderer" | "camera" | "earth" | "sky" | "time" | "scenes" | "vr" | "about" | "bug-report" | "test-feedback" | "account" | "browser-data" | "panorama" | "panorama-settings";
 type BuiltInTabId = "location" | SectionTabId | ElementTabId;
-const HIDDEN_IN_SPHERE: ReadonlySet<string> = new Set(["basemap", "layers", "ocean", "area", "earth", "sky", "time"]);
+const HIDDEN_IN_SPHERE: ReadonlySet<string> = new Set(["basemap", "layers", "ocean", "host:gmoc", "area", "earth", "sky", "time"]);
 const SPHERE_ONLY: ReadonlySet<string> = new Set(["panorama", "panorama-settings"]);
 /** On the map, editing a photograph shows its tab and keeps 360 image settings hidden. */
 const SPHERE_SETTINGS_ONLY: ReadonlySet<string> = new Set(["panorama-settings"]);

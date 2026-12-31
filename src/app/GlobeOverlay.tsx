@@ -45,6 +45,7 @@ const STARTING_TABS = [
   { id: "host:navigation", label: "Navigation" },
   { id: "host:share", label: "Share" },
   { id: "host:record", label: "Record" },
+  { id: "host:gmoc", label: "GMOC" },
   { id: IMAGES_TAB, label: "Images" },
 ] as const;
 
