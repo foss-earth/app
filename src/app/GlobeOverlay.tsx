@@ -1,15 +1,16 @@
 import { AdoptedElement } from "@g-ai/tabs-ui/react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import type { GeodeticLocation, LocationSearchProvider } from "@foss-earth/engine";
 import type { SettingsStorage } from "@g-ai/tabs-ui/settings";
 import type { WindowWorkspaceStateInit } from "@g-ai/tabs-ui/windowing";
 import { WindowOverlay, type WindowOverlayHandle } from "../shell/WindowOverlay";
 import { imageTabDefinitions, isImageInstanceTab, IMAGES_TAB, type ImageDocumentsSnapshot, type ImageTabId } from "../imageTabs/imageDocuments";
-import { ImageSurfaceBody } from "../imageTabs/ImageTabs";
 import type { GlobeAppHandle } from "./createGlobeApp";
 import { offerHeadsetTab } from "./immersive/headsetPanel";
-import { ImagesTab } from "./addImage/ImagesTab";
-import type { GlobeAppHostTab, HostTabId } from "./hostTabs";
+import { validateDynamicHostTabs, type GlobeAppHostTab, type HostTabId, type HostTabsSource } from "./hostTabs";
+
+const LazyImagesTab = lazy(() => import("./addImage/ImagesTab").then(m => ({ default: m.ImagesTab })));
+const LazyImageSurfaceBody = lazy(() => import("../imageTabs/ImageTabs").then(m => ({ default: m.ImageSurfaceBody })));
 
 export type AppTabId = "dev" | ImageTabId | HostTabId;
 
@@ -25,6 +26,17 @@ export interface GlobeOverlayProps {
   overlayApi: { current: WindowOverlayHandle<AppTabId> | null };
   /** Host tabs supplied ahead of 3D; once `app` attaches, `app.hostTabs` takes over. */
   hostTabs?: readonly GlobeAppHostTab[];
+  /**
+   * Optional reactive source of dynamic host tabs added/updated/removed at runtime.
+   * Once `app` attaches, `app.dynamicHostTabs` takes over if defined.
+   */
+  dynamicHostTabs?: HostTabsSource;
+  /** Called when a host tab is closed by the user or `closeTab`/`toggleTab`. */
+  onHostTabClose?: (tabId: HostTabId) => void;
+  /** Optional root element for containment checks when validating dynamic host tabs. */
+  hostTabsRoot?: HTMLElement;
+  /** Optional container inside `hostTabsRoot` where open host tab elements are adopted. */
+  hostTabsAdoptedContainer?: HTMLElement | null;
   locationLead?: HTMLElement;
   accountTab?: HTMLElement;
   /** View bridge used before `app` attaches (e.g., saved camera or lightweight stage-3 globe). */
@@ -49,6 +61,7 @@ const STARTING_TABS = [
   { id: IMAGES_TAB, label: "Images" },
 ] as const;
 
+const EMPTY_HOST_TABS: readonly GlobeAppHostTab[] = Object.freeze([]);
 const NOOP_SUBSCRIBE = () => () => {};
 const FALSE_SNAPSHOT = () => false;
 
@@ -57,6 +70,10 @@ export function GlobeOverlay({
   app,
   overlayApi,
   hostTabs: pre3dHostTabs,
+  dynamicHostTabs: pre3dDynamicHostTabs,
+  onHostTabClose,
+  hostTabsRoot,
+  hostTabsAdoptedContainer,
   locationLead,
   accountTab,
   pre3dView,
@@ -80,7 +97,29 @@ export function GlobeOverlay({
     app?.photos.active ?? FALSE_SNAPSHOT,
     FALSE_SNAPSHOT,
   );
-  const activeHostTabs = app?.hostTabs ?? pre3dHostTabs ?? [];
+  const baseHostTabs = app?.hostTabs ?? pre3dHostTabs ?? EMPTY_HOST_TABS;
+  const dynamicHostTabsSource = app?.dynamicHostTabs ?? pre3dDynamicHostTabs ?? null;
+  const subscribeDynamicHostTabs = useCallback((listener: () => void) => (
+    dynamicHostTabsSource ? dynamicHostTabsSource.subscribe(listener) : () => {}
+  ), [dynamicHostTabsSource]);
+  const getDynamicHostTabsSnapshot = useCallback((): readonly GlobeAppHostTab[] => (
+    dynamicHostTabsSource ? dynamicHostTabsSource.getSnapshot() : EMPTY_HOST_TABS
+  ), [dynamicHostTabsSource]);
+  const rawDynamicHostTabs = useSyncExternalStore(
+    subscribeDynamicHostTabs,
+    getDynamicHostTabsSnapshot,
+    getDynamicHostTabsSnapshot,
+  );
+  const validatedDynamicHostTabs = useMemo(() => (
+    rawDynamicHostTabs.length === 0
+      ? EMPTY_HOST_TABS
+      : validateDynamicHostTabs(rawDynamicHostTabs, baseHostTabs, hostTabsRoot, hostTabsAdoptedContainer)
+  ), [rawDynamicHostTabs, baseHostTabs, hostTabsRoot, hostTabsAdoptedContainer]);
+  const activeHostTabs = useMemo(() => (
+    validatedDynamicHostTabs.length === 0
+      ? baseHostTabs
+      : [...baseHostTabs, ...validatedDynamicHostTabs]
+  ), [baseHostTabs, validatedDynamicHostTabs]);
   const subscribeAvailability = useCallback((listener: () => void) => {
     const sources = new Set(activeHostTabs.map(tab => tab.availability));
     const releases = Array.from(sources, source => source?.subscribe(listener));
@@ -170,11 +209,14 @@ export function GlobeOverlay({
         return pending ? <p role="status">Loading {pending.label}…</p> : null;
       }
       if (!images) return null;
-      if (tabId === IMAGES_TAB) return <ImagesTab app={app} />;
-      if (isImageInstanceTab(tabId)) return <ImageSurfaceBody host={images} tabId={tabId} />;
+      if (tabId === IMAGES_TAB) return <Suspense fallback={null}><LazyImagesTab app={app} /></Suspense>;
+      if (isImageInstanceTab(tabId)) return <Suspense fallback={null}><LazyImageSurfaceBody host={images} tabId={tabId} /></Suspense>;
       return app.devTab ? <AdoptedElement element={app.devTab.element} /> : null;
     }}
-    renderJoinedTabs={images ? () => <ImageSurfaceBody host={images} tabId={null} /> : undefined}
+    renderJoinedTabs={images ? () => <Suspense fallback={null}><LazyImageSurfaceBody host={images} tabId={null} /></Suspense> : undefined}
+    onCloseTab={onHostTabClose ? (tabId => {
+      if (activeHostTabs.some(tab => tab.id === tabId)) onHostTabClose(tabId as HostTabId);
+    }) : undefined}
     onTabVisibility={(id, visible) => app?.onTabVisibility(id, visible)}
     getViewState={getViewState}
     setViewState={setViewState}
@@ -190,6 +232,7 @@ export function GlobeOverlay({
     mapTab={app?.mapTab}
     basemapTab={app?.basemapTab}
     layersTab={app?.layersTab}
+    layerTabs={app?.layerTabs}
     oceanTab={app?.oceanTab}
     areaTab={app?.areaTab}
     rendererTab={app?.rendererTab}

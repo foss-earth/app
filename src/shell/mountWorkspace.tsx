@@ -20,14 +20,14 @@ import {
 } from "@g-ai/tabs-ui/windowing";
 import { configureAppSettings, getAppSettings } from "../settings/appSettings";
 import { bindEarthTheme, getTheme, onThemeChange, setTheme, toggleTheme } from "../theme/theme";
-import { validateHostTabs, type GlobeAppHostTab } from "../app/hostTabs";
+import { validateDynamicHostTabs, validateHostTabs, validateHostTabsSource, type GlobeAppHostTab, type HostTabId, type HostTabsSource } from "../app/hostTabs";
 import type { GlobeAppHandle, GlobeAppWorkspaceHost } from "../app/createGlobeApp";
 import { GlobeOverlay, type AppTabId, type GlobeWorkspaceViewBridge } from "../app/GlobeOverlay";
 import type { WindowOverlayHandle } from "./WindowOverlay";
 import { connectStartupProgress, type StartupProgressSource } from "./startupLog";
 
 export type { AppTabId, GlobeWorkspaceViewBridge } from "../app/GlobeOverlay";
-export type { GlobeAppHostTab, HostTabId } from "../app/hostTabs";
+export type { GlobeAppHostTab, HostTabId, HostTabsSource } from "../app/hostTabs";
 export type { StartupProgressSource, StartupProgressStep, StartupLogOptions } from "./startupLog";
 export type { GlobeTheme } from "../theme/theme";
 export { connectStartupProgress } from "./startupLog";
@@ -39,6 +39,13 @@ export interface MountGlobeWorkspaceOptions {
   embedded?: boolean;
   /** Host-owned tabs mounted in the same native workspace ahead of 3D. */
   hostTabs?: readonly GlobeAppHostTab[];
+  /**
+   * Optional reactive source of dynamic host tabs added, updated, or removed at runtime
+   * without remounting the globe or resetting other open tabs.
+   */
+  dynamicHostTabs?: HostTabsSource;
+  /** Called when a host tab is closed by the user or `closeTab`/`toggleTab`. */
+  onHostTabClose?: (tabId: HostTabId) => void;
   /** Optional host-owned controls above the native Location form. */
   locationLead?: HTMLElement;
   /** Supply embedded account details from the host without a second authentication client. */
@@ -119,6 +126,7 @@ export function mountGlobeWorkspace(
   if (options.embedded) configureAppSettings({ embedded: true });
   const settings = getAppSettings();
   const hostTabs = validateHostTabs(options.hostTabs, rootElement);
+  const dynamicHostTabs = validateHostTabsSource(options.dynamicHostTabs);
 
   // The workspace owns its theme from the first tab paint through renderer
   // attachment, retries and teardown. Avoid a flash of the stylesheet default.
@@ -144,6 +152,9 @@ export function mountGlobeWorkspace(
   overlayRoot.className = "foss-earth-overlay-root";
   shellElement.append(canvasElement, previewHost, overlayRoot);
   rootElement.replaceChildren(shellElement);
+  if (dynamicHostTabs) {
+    validateDynamicHostTabs(dynamicHostTabs.getSnapshot(), hostTabs, rootElement, overlayRoot);
+  }
 
   const logElement = doc.createElement("div");
   logElement.id = "app-log";
@@ -229,6 +240,10 @@ export function mountGlobeWorkspace(
         app={attachedApp}
         overlayApi={overlayApiRef}
         hostTabs={hostTabs}
+        dynamicHostTabs={dynamicHostTabs}
+        onHostTabClose={options.onHostTabClose}
+        hostTabsRoot={rootElement}
+        hostTabsAdoptedContainer={overlayRoot}
         locationLead={options.locationLead}
         accountTab={options.accountTab}
         pre3dView={pre3dView}
@@ -272,6 +287,7 @@ export function mountGlobeWorkspace(
     theme,
     overlayApiRef,
     hostTabs,
+    ...(dynamicHostTabs ? { dynamicHostTabs } : {}),
     workspace: workspaceSource,
     onOverlayReady(listener) {
       overlayReadyListeners.add(listener);
@@ -322,6 +338,12 @@ export function mountGlobeWorkspace(
         () => { root?.unmount(); root = null; },
         () => {
           for (const tab of hostTabs) {
+            if (shellElement.contains(tab.element)) tab.element.remove();
+          }
+        },
+        () => {
+          if (!dynamicHostTabs) return;
+          for (const tab of dynamicHostTabs.getSnapshot()) {
             if (shellElement.contains(tab.element)) tab.element.remove();
           }
         },

@@ -110,6 +110,8 @@ export async function mountGlobeApp(rootElement: HTMLElement, options: MountGlob
         <GlobeOverlay
           app={app}
           overlayApi={overlayApi}
+          hostTabsRoot={rootElement}
+          hostTabsAdoptedContainer={overlayRoot}
           onLocationApply={options.onLocationApply}
           defaultWorkspace={options.defaultWorkspace}
           storageKey={options.storageKey}

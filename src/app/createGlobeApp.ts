@@ -56,7 +56,7 @@ import { createTestFeedbackPanel } from "@g-ai/tabs-ui/browser";
 import { keepAppFiles } from "./appFiles";
 import { getAppIdentity } from "./appIdentity";
 import { createNavigationCurvePreview } from "./navigationCurvePreview";
-import { validateHostTabs, type GlobeAppHostTab, type HostTabId } from "./hostTabs";
+import { validateDynamicHostTabs, validateHostTabs, validateHostTabsSource, type GlobeAppHostTab, type HostTabId, type HostTabsSource } from "./hostTabs";
 import { createAboutPanel } from "../shell/aboutPanel";
 import { describePublishedVersion, watchPublishedVersion, type PublishedVersionWatch } from "./publishedVersion";
 import type {
@@ -79,7 +79,7 @@ import { createHelpModal, type HelpModalHandle } from "@foss-earth/toolbar/brows
 import { HUD_BUTTON_IDS, hudButtonParameterId, type HudButtonId } from "@foss-earth/toolbar";
 import type { PanelSection } from "@g-ai/tabs-ui/react";
 import type { WindowOverlayHandle } from "../shell/WindowOverlay";
-import { createLayersPanel, createMapSourcePanel, createOceanPanel, createOverviewMap, createRetiredSourceDialog } from "@foss-earth/engine/panels";
+import { createLayersPanel, createMapSourcePanel, createOceanPanel, createOverviewMap, createRetiredSourceDialog, displayedBasemapName } from "@foss-earth/engine/panels";
 import { createMapDetailController, type MapDetailController } from "@foss-earth/engine/settings";
 import { connectMapDetailRuntime } from "@foss-earth/engine/settings";
 import { createRendererPanel, getRendererLabel } from "@foss-earth/renderer/panel";
@@ -129,7 +129,7 @@ import { createLiveShare } from "../share";
 import { createCameraRecorder, RECORD_TAB_ID, type RecorderHudStatus } from "../record";
 import { createGmocHost, GMOC_TAB_ID } from "../gmoc";
 import { createHeadsetPanel } from "./immersive/headsetPanel";
-import { createCameraPanel } from "./cameraPanel";
+import type { CameraPanelHandle } from "./cameraPanel";
 import type { HeadsetSession } from "./immersive/headsetSession";
 import { attemptEarthCleanup } from "./nativeResources";
 import { attachShellWorldViewport } from "./worldViewport";
@@ -206,6 +206,7 @@ export interface GlobeAppHandle extends GlobeHandle {
   /** The basemap and elevation choice, for the host's Basemap tab. */
   basemapTab: HTMLElement;
   layersTab: HTMLElement;
+  layerTabs: ReturnType<typeof createLayersPanel>["tabs"];
   oceanTab: HTMLElement;
   /** Corners and an optional height for areas of the earth, for the host's Select area tab. */
   areaTab: HTMLElement;
@@ -238,6 +239,8 @@ export interface GlobeAppHandle extends GlobeHandle {
   googleMapsApiKey?(): string | null;
   /** Host content is rendered by the same native window tabs as the application's own UI. */
   hostTabs?: readonly GlobeAppHostTab[];
+  /** Optional reactive source of dynamic host tabs added, updated, or removed at runtime. */
+  dynamicHostTabs?: HostTabsSource;
   readonly devTab: EarthDevTab | null;
   whenDevSettled(): Promise<void>;
   onTabVisibility(tabId: string, visible: boolean): void;
@@ -252,9 +255,12 @@ export interface GlobeAppWorkspaceHost {
   readonly log: GameLog;
   readonly overlayApiRef: { current: WindowOverlayHandle<"dev" | ImageTabId | HostTabId> | null };
   readonly hostTabs?: readonly GlobeAppHostTab[];
+  readonly dynamicHostTabs?: HostTabsSource;
 }
 
 export interface GlobeAppOptions {
+  /** The host owns these optional rows at the top of Map Layers. */
+  hostLayerRows?: HTMLElement;
   /** Visible app name shown in agent approval prompts (defaults to "FOSS Earth"). */
   appName?: string;
   /**
@@ -266,6 +272,8 @@ export interface GlobeAppOptions {
   workspace?: GlobeAppWorkspaceHost;
   /** Additional native window tabs. IDs use host: to keep built-in and image tabs independent. */
   hostTabs?: readonly GlobeAppHostTab[];
+  /** Optional reactive source of dynamic host tabs added, updated, or removed at runtime. */
+  dynamicHostTabs?: HostTabsSource;
   /** Explicit extra observations available to custom test links. */
   testProviders?: Readonly<Record<string, TestProvider>>;
   /** Download full diagnostics and open an issue draft in this GitHub repository. */
@@ -462,6 +470,10 @@ export async function createGlobeApp(
   const overlayApiRef = options.overlayApiRef ?? workspaceHost?.overlayApiRef;
   if (embedded) configureAppSettings({ embedded: true });
   const hostTabs = [...validateHostTabs(options.hostTabs ?? workspaceHost?.hostTabs, rootElement, workspaceHost?.overlayRoot)];
+  const dynamicHostTabs = validateHostTabsSource(options.dynamicHostTabs ?? workspaceHost?.dynamicHostTabs);
+  if (dynamicHostTabs) {
+    validateDynamicHostTabs(dynamicHostTabs.getSnapshot(), hostTabs, rootElement, workspaceHost?.overlayRoot);
+  }
   // Every module of the startup graph has been fetched and run by now.
   markBoot("boot:modules");
   bootStep("modules", "Starting the app", 0);
@@ -684,7 +696,9 @@ export async function createGlobeApp(
     onMapStatus?.(status);
     // With a 2D basemap, the runtime starts in fallback mode only until that map is up.
     if (status.mode === "fallback" && (!status.rasterBaseMap || status.lastError)) logStatus(getFallbackNoticeMessage(status, embedded));
-    else if (status.mode === "raster-basemap" && status.lastError) logStatus(getRasterWarningMessage(status));
+    else if (status.mode === "raster-basemap" && status.googleFallbackReason) {
+      logStatus(`Showing ${displayedBasemapName(status)} instead of Google 3D Tiles. ${status.googleFallbackReason}`);
+    } else if (status.mode === "raster-basemap" && status.lastError) logStatus(getRasterWarningMessage(status));
     else if (status.mode !== "raster-basemap" && status.lastError) logStatus(getGoogleWarningMessage(status));
     else logStatus(null);
   };
@@ -879,7 +893,10 @@ export async function createGlobeApp(
 
   // The map source sits at the bar's right end: the basemap's name and credit
   cleanup.push(() => mapPanel.destroy());
-  const layersPanel = createLayersPanel({ document, settings });
+  const layersPanel = createLayersPanel({
+    document, settings, hostLayers: options.hostLayerRows,
+    openTab: overlayApiRef ? id => overlayApiRef.current?.openOrSelectTab(id) : undefined,
+  });
   cleanup.push(() => layersPanel.destroy());
   const oceanPanel = createOceanPanel({ document, ui: ui.publicUi, refresh: ui.refresh, panelStorage: ui.storage, settings });
   cleanup.push(() => oceanPanel.destroy());
@@ -931,12 +948,15 @@ export async function createGlobeApp(
         document, ui: { createExternalLinkIcon, attachMapDownloadSpeed, setMapSourceLabel, attachTileStreamingActivity },
         activity: runtime,
         onProviderClick: () => toggleTab("basemap"),
+        noticeHost: globeShell,
+        retryGoogle: () => runtime.setMapSource("google"),
         detail: { controller: mapDetail, document },
         detailPlacement: !settings.has(WORLD_EDGES_ID) || settings.get<boolean>(WORLD_EDGES_ID) ? "inside" : "beside",
       })
     : null;
   onMapStatus = (status) => {
     mapPanel.update(status);
+    layersPanel.setBasemap(displayedBasemapName(status));
     mapSourceHud?.update(status);
     retiredSourceDialog.update(status.retiredSource ?? null);
   };
@@ -1000,7 +1020,9 @@ export async function createGlobeApp(
     return {
       altitudeMeters: altMeters,
       groundHeightMeters: statusHud.needsGroundHeight() ? resolveSurfaceHeightMeters(latRad * RAD_TO_DEG, lonRad * RAD_TO_DEG) : null,
-      heightDatum: surfaceHeightDatum(runtime.status.mode),
+      heightDatum: surfaceHeightDatum(runtime.status.mode) === "ellipsoid" && (runtime.hasGoogleSurface?.() ?? true)
+        ? "ellipsoid"
+        : "geoid",
     };
   };
   const northButton: NorthButtonHandle | null = northBtnSvgEl ? createNorthButton(northBtnSvgEl) : null;
@@ -1646,60 +1668,80 @@ export async function createGlobeApp(
   const sphereTabs = sceneHost.tabs;
   const headsetPanel = createHeadsetPanel(document, sceneHost.headset);
   cleanup.push(() => headsetPanel.destroy());
-  const cameraPanel = createCameraPanel({
-    document,
-    ui: ui.publicUi,
-    refresh: ui.refresh,
-    panelStorage: ui.storage,
-    settings,
-    getExposureState: () => {
-      const env = runtime.sky.getEnvironment();
-      if (!env) return null;
-      return {
-        ev100: env.ev100,
-        meteredEv100: env.meteredEv100,
-        adaptedEv100: env.adaptedEv100,
-        exposureHeld: env.exposureHeld,
-        whiteLuminance: env.whiteLuminance,
-        lensFlare: env.lensFlare,
-        exposure: env.exposure,
-      };
-    },
-    getLensState: () => {
-      const activeCamera = runtime.scene.activeCamera ?? runtime.geospatialCamera ?? null;
-      const activeFovRad = typeof activeCamera?.fov === "number" && Number.isFinite(activeCamera.fov) ? activeCamera.fov : null;
-      const renderWidth = runtime.engine.getRenderWidth();
-      const renderHeight = runtime.engine.getRenderHeight();
-      let viewportAspect: number | null = null;
-      if (renderWidth > 0 && renderHeight > 0) {
-        if (activeCamera?.viewport) {
-          const vp = cameraViewportFromTop(activeCamera, renderWidth, renderHeight);
-          if (vp.width > 0 && vp.height > 0) viewportAspect = vp.width / vp.height;
-        }
-        if (viewportAspect === null) viewportAspect = renderWidth / renderHeight;
-      }
-      const nav = runtime.getNavigationState();
-      const sceneStatus = scenes.state().status;
-      const scenePhase = sceneStatus?.phase;
-      const sceneFovDeg = sceneStatus?.view?.verticalFovDeg ?? null;
-      let activeFovDeg = activeFovRad !== null ? activeFovRad * RAD_TO_DEG : null;
-      let overrideReason: string | null = null;
-      if (sceneHost.headset.presenting) {
-        overrideReason = "XR headset session";
-      } else if (scenePhase === "immersive" || scenePhase === "entering" || scenePhase === "exiting") {
-        if (typeof sceneFovDeg === "number" && Number.isFinite(sceneFovDeg)) activeFovDeg = sceneFovDeg;
-        overrideReason = "360 panorama view";
-      } else if (sceneStatus?.overview && sceneStatus.overview !== "none") {
-        overrideReason = "Scene overview";
-      } else if (nav?.presenting) {
-        overrideReason = `Navigation lease (${nav.owner})`;
-      }
-      return { activeFovDeg, viewportAspect, overrideReason };
-    },
-    openSky: () => overlayApiRef?.current?.openOrSelectTab("sky"),
-    openControls: () => overlayApiRef?.current?.openOrSelectTab("controls"),
+  const cameraTabEl = document.createElement("div");
+  cameraTabEl.className = "foss-earth-lazy-panel";
+  let cameraPanel: CameraPanelHandle | null = null;
+  let cameraPanelLoading = false;
+  let cameraTabDisposed = false;
+  const ensureCameraPanel = (): void => {
+    if (cameraPanel || cameraPanelLoading || cameraTabDisposed) return;
+    cameraPanelLoading = true;
+    void import("./cameraPanel").then(({ createCameraPanel }) => {
+      if (cameraTabDisposed) return;
+      cameraPanel = createCameraPanel({
+        document,
+        ui: ui.publicUi,
+        refresh: ui.refresh,
+        panelStorage: ui.storage,
+        settings,
+        getExposureState: () => {
+          const env = runtime.sky.getEnvironment();
+          if (!env) return null;
+          return {
+            ev100: env.ev100,
+            meteredEv100: env.meteredEv100,
+            adaptedEv100: env.adaptedEv100,
+            exposureHeld: env.exposureHeld,
+            whiteLuminance: env.whiteLuminance,
+            lensFlare: env.lensFlare,
+            exposure: env.exposure,
+          };
+        },
+        getLensState: () => {
+          const activeCamera = runtime.scene.activeCamera ?? runtime.geospatialCamera ?? null;
+          const activeFovRad = typeof activeCamera?.fov === "number" && Number.isFinite(activeCamera.fov) ? activeCamera.fov : null;
+          const renderWidth = runtime.engine.getRenderWidth();
+          const renderHeight = runtime.engine.getRenderHeight();
+          let viewportAspect: number | null = null;
+          if (renderWidth > 0 && renderHeight > 0) {
+            if (activeCamera?.viewport) {
+              const vp = cameraViewportFromTop(activeCamera, renderWidth, renderHeight);
+              if (vp.width > 0 && vp.height > 0) viewportAspect = vp.width / vp.height;
+            }
+            if (viewportAspect === null) viewportAspect = renderWidth / renderHeight;
+          }
+          const nav = runtime.getNavigationState();
+          const sceneStatus = scenes.state().status;
+          const scenePhase = sceneStatus?.phase;
+          const sceneFovDeg = sceneStatus?.view?.verticalFovDeg ?? null;
+          let activeFovDeg = activeFovRad !== null ? activeFovRad * RAD_TO_DEG : null;
+          let overrideReason: string | null = null;
+          if (sceneHost.headset.presenting) {
+            overrideReason = "XR headset session";
+          } else if (scenePhase === "immersive" || scenePhase === "entering" || scenePhase === "exiting") {
+            if (typeof sceneFovDeg === "number" && Number.isFinite(sceneFovDeg)) activeFovDeg = sceneFovDeg;
+            overrideReason = "360 panorama view";
+          } else if (sceneStatus?.overview && sceneStatus.overview !== "none") {
+            overrideReason = "Scene overview";
+          } else if (nav?.presenting) {
+            overrideReason = `Navigation lease (${nav.owner})`;
+          }
+          return { activeFovDeg, viewportAspect, overrideReason };
+        },
+        openSky: () => overlayApiRef?.current?.openOrSelectTab("sky"),
+        openControls: () => overlayApiRef?.current?.openOrSelectTab("controls"),
+      });
+      cameraTabEl.replaceChildren(cameraPanel.element);
+    }).catch((error) => {
+      cameraPanelLoading = false;
+      console.error("[camera-panel] failed to load:", error);
+    });
+  };
+  cleanup.push(() => {
+    cameraTabDisposed = true;
+    cameraPanel?.destroy();
+    cameraPanel = null;
   });
-  cleanup.push(() => cameraPanel.destroy());
   // Image tabs: rectangle images opened from a window's +, drawn after the world on their tab's body.
   const imageLimits = () => ({ responseBytes: settings.get<number>("scene.panorama.responseMiB") * MIB,
     timeoutMs: settings.get<number>("scene.panorama.requestTimeout") * 1000 });
@@ -1817,6 +1859,15 @@ export async function createGlobeApp(
     poiTracking.exitTracking();
     runtime.requestRender();
   });
+  const onOrbitEscape = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    if (!poiTracking.isTracking()) return;
+    poiTracking.exitTracking();
+    runtime.setOrbitMode(false);
+    runtime.requestRender();
+  };
+  window.addEventListener("keydown", onOrbitEscape, true);
+  cleanup.push(() => window.removeEventListener("keydown", onOrbitEscape, true));
 
   // Update HUD every frame while the scene is running
   let hudObserver: ReturnType<typeof runtime.scene.onBeforeRenderObservable.add> | null = null;
@@ -1970,11 +2021,12 @@ export async function createGlobeApp(
     mapTab: overviewMap.element,
     basemapTab: mapPanel.element,
     layersTab: layersPanel.element,
+    layerTabs: layersPanel.tabs,
     oceanTab: oceanPanel.element,
     areaTab: areaPanel.element,
     earthAreas,
     rendererTab: rendererPanel.element,
-    cameraTab: cameraPanel.element,
+    cameraTab: cameraTabEl,
     earthTab: earthPanel.element,
     skyTab: skyPanel.element,
     timeTab: timePanel.element,
@@ -1985,6 +2037,7 @@ export async function createGlobeApp(
     imageTabs, photos,
     scenes,
     hostTabs,
+    ...(dynamicHostTabs ? { dynamicHostTabs } : {}),
     googleMapsApiKey() {
       if (providerCredential) return null;
       const saved = settings.get("map.source.googleKey");
@@ -1993,6 +2046,7 @@ export async function createGlobeApp(
     get devTab() { return dev.tab; },
     onTabVisibility(tabId, visible) {
       if (tabId === "dev") dev.tab?.onOpenChange(visible);
+      if (tabId === "camera" && visible) ensureCameraPanel();
       if (tabId === "controls" && visible) showGamepadEditor();
       if (tabId === "host:share" && visible) liveShare.shown();
       if (tabId === RECORD_TAB_ID && visible) cameraRecorder.shown();
